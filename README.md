@@ -30,7 +30,24 @@ modal serve musictutor/app.py                      # temporary endpoints, torn d
 
 Secrets live in Modal, not in files: `modal secret create supabase SUPABASE_URL=... SUPABASE_SERVICE_KEY=...` and the same pattern for `anthropic`. The Supabase service key is labelled "Secret key" in the dashboard and starts with `sb_secret_`.
 
-Hold off on `modal deploy` until DAR-24 lands. It makes the endpoint URLs permanent, and they currently have no auth while `demo_job` starts a T4 GPU on every POST.
+## Who can call the endpoints
+
+Every endpoint that does work wants the signed-in user's Supabase access token:
+
+```sh
+curl -X POST -H "Authorization: Bearer $ACCESS_TOKEN" "$ENDPOINT"
+```
+
+The pipeline checks that signature against the project's public JWKS, so it
+keeps no shared secret for this and the service key stays out of the request
+path. Anything without a valid token gets a 401, including the publishable key
+and the secret key, neither of which is a user. Endpoints read the user id from
+the token and never from the request body, so a caller cannot name another
+account. `health` is open on purpose: it returns a fixed string and does no work.
+
+Signing in is not a rate limit. The GPU function is capped at two containers so
+one account cannot start an unbounded row of T4s, but per-user request limits
+are still open (DAR-25).
 
 ## Checks
 
@@ -45,7 +62,7 @@ cd pipeline && ruff check . && pytest
 
 The shared services are already running, so this only applies to a fresh environment.
 
-* Point at a Supabase project and apply both files in `supabase/migrations/` in order.
+* Point at a Supabase project and apply every file in `supabase/migrations/` in order.
 * Copy `.env.example` to `web/.env.local` and fill in the project URL and publishable key.
 * Run `modal setup`, then create the `supabase` secret above.
 * Set the `anthropic` secret before starting the tutor tickets.

@@ -1,29 +1,48 @@
-"""Modal app: GPU pipeline functions plus the FastAPI web endpoint.
+"""Modal app: GPU pipeline functions plus the FastAPI web endpoints.
 
-Deploy with `modal deploy musictutor/app.py`. Until the Modal account exists,
-`modal run musictutor/app.py` from a machine with the token does the same job
-ad hoc.
+`modal serve musictutor/app.py` gives temporary endpoints that disappear on
+Ctrl-C. `modal deploy musictutor/app.py` makes them permanent. Either way the
+endpoints that do work want the caller's Supabase access token, which
+musictutor.auth checks.
 """
 
 import modal
 
+from musictutor.auth import CurrentUser
+
 app = modal.App("music-tutor")
+
+# The web endpoints read SUPABASE_URL from this to find the project's JWKS.
+supabase_secret = modal.Secret.from_name("supabase")
+
+# Every container imports this module, and this module imports musictutor.auth,
+# which imports both of these. So they belong in every image, even one that
+# serves no endpoint. Next to torch they cost nothing.
+#
+# add_local_python_source then ships the rest of the package. Without it Modal
+# uploads this file on its own and `import musictutor.auth` fails on startup.
+SHARED_PACKAGES = ("fastapi>=0.115", "pyjwt[crypto]>=2.9")
 
 # Image for GPU pipeline stages. Demucs pulls in torch; ffmpeg handles
 # audio extraction from uploaded video.
 gpu_image = (
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("ffmpeg")
-    .pip_install("demucs==4.0.1", "torch", "torchaudio")
+    .pip_install("demucs==4.0.1", "torch", "torchaudio", *SHARED_PACKAGES)
+    .add_local_python_source("musictutor")
 )
 
 # Lighter image for the web API. No torch here, it would slow cold starts.
-api_image = modal.Image.debian_slim(python_version="3.12").pip_install(
-    "fastapi>=0.115"
+api_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install(*SHARED_PACKAGES)
+    .add_local_python_source("musictutor")
 )
 
 
-@app.function(gpu="T4", image=gpu_image, timeout=600)
+# max_containers caps the blast radius: a signed-in user who hammers the
+# endpoint queues work instead of starting an unbounded row of GPUs.
+@app.function(gpu="T4", image=gpu_image, timeout=600, max_containers=2)
 def separate_stems_demo() -> dict:
     """Hello-world GPU job: load Demucs and report where it landed.
 
@@ -42,19 +61,22 @@ def separate_stems_demo() -> dict:
     }
 
 
-@app.function(image=api_image)
+@app.function(image=api_image, secrets=[supabase_secret])
 @modal.fastapi_endpoint(method="POST", docs=True)
-def demo_job() -> dict:
+def demo_job(user: CurrentUser) -> dict:
     """Trigger the hello-world GPU job and wait for its result.
 
-    Real pipeline jobs will .spawn() and write status to the Supabase jobs
-    table instead of blocking (DAR-12).
+    Signed-in callers only, because this starts a GPU. Real pipeline jobs will
+    .spawn() and write status to the Supabase jobs table instead of blocking,
+    and will scope every row to `user.id` rather than to anything the request
+    body claims (DAR-12).
     """
     result = separate_stems_demo.remote()
-    return {"status": "ok", "result": result}
+    return {"status": "ok", "user_id": user.id, "result": result}
 
 
 @app.function(image=api_image)
 @modal.fastapi_endpoint(method="GET")
 def health() -> dict:
+    """Open on purpose: a fixed string, no work, nothing about the project."""
     return {"status": "ok", "app": "music-tutor"}
