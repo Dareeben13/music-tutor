@@ -25,10 +25,12 @@ Needs a Modal account and `pip install modal && modal setup` once.
 cd pipeline
 pip install -e ".[dev]"
 modal run musictutor/app.py::separate_stems_demo   # one-off GPU hello world
-modal deploy musictutor/app.py                     # deploys the web endpoints
+modal serve musictutor/app.py                      # temporary endpoints, torn down on Ctrl-C
 ```
 
-Secrets live in Modal, not in files: `modal secret create supabase SUPABASE_URL=... SUPABASE_SERVICE_KEY=...` and the same pattern for `anthropic`.
+Secrets live in Modal, not in files: `modal secret create supabase SUPABASE_URL=... SUPABASE_SERVICE_KEY=...` and the same pattern for `anthropic`. The Supabase service key is labelled "Secret key" in the dashboard and starts with `sb_secret_`.
+
+Hold off on `modal deploy` until DAR-24 lands. It makes the endpoint URLs permanent, and they currently have no auth while `demo_job` starts a T4 GPU on every POST.
 
 ## Checks
 
@@ -39,8 +41,11 @@ cd web && npm run check && npm run build
 cd pipeline && ruff check . && pytest
 ```
 
-## One-time setup still needed
+## Setting up your own copy
 
-* Create the Supabase project, run `supabase/migrations/0001_jobs.sql` in its SQL editor, enable magic-link auth.
-* Create the Modal account and set the two secrets above.
-* Create the GitHub repo and push, which turns on CI.
+The shared services are already running, so this only applies to a fresh environment.
+
+* Point at a Supabase project and apply both files in `supabase/migrations/` in order.
+* Copy `.env.example` to `web/.env.local` and fill in the project URL and publishable key.
+* Run `modal setup`, then create the `supabase` secret above.
+* Set the `anthropic` secret before starting the tutor tickets.
