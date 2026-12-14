@@ -19,3 +19,6 @@ __pycache__/
 
 # IDE
 .idea/
+
+# Machine-specific Claude Code state. The shared config (.mcp.json, skills) is tracked.
+.claude/settings.local.json
