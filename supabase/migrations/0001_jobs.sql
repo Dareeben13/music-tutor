@@ -16,16 +16,20 @@ create table if not exists public.jobs (
   updated_at timestamptz not null default now()
 );
 
+-- Policies filter on user_id, so it needs an index.
+create index if not exists jobs_user_id_idx on public.jobs (user_id);
+
 alter table public.jobs enable row level security;
 
 -- Users see and touch only their own jobs. The Python side uses the service
--- key, which bypasses RLS.
+-- key, which bypasses RLS. auth.uid() is wrapped in a subselect so Postgres
+-- evaluates it once per query, not once per row.
 create policy "own jobs select" on public.jobs
-  for select using (auth.uid() = user_id);
+  for select to authenticated using ((select auth.uid()) = user_id);
 create policy "own jobs insert" on public.jobs
-  for insert with check (auth.uid() = user_id);
+  for insert to authenticated with check ((select auth.uid()) = user_id);
 create policy "own jobs update" on public.jobs
-  for update using (auth.uid() = user_id);
+  for update to authenticated using ((select auth.uid()) = user_id);
 
 -- Private bucket for uploads and stems, pathed by user id.
 insert into storage.buckets (id, name, public)
@@ -33,6 +37,8 @@ values ('media', 'media', false)
 on conflict (id) do nothing;
 
 create policy "own media read" on storage.objects
-  for select using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+  for select to authenticated
+  using (bucket_id = 'media' and (storage.foldername(name))[1] = (select auth.uid()::text));
 create policy "own media write" on storage.objects
-  for insert with check (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+  for insert to authenticated
+  with check (bucket_id = 'media' and (storage.foldername(name))[1] = (select auth.uid()::text));
