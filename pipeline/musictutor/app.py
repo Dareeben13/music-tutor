@@ -25,6 +25,10 @@ SHARED_PACKAGES = ("fastapi>=0.115", "pyjwt[crypto]>=2.9")
 
 # Image for GPU pipeline stages. Demucs pulls in torch; ffmpeg handles
 # audio extraction from uploaded video.
+#
+# Demucs' weights are licensed for research use only, so this cannot ship in a
+# paid product as it stands. Fine while we are a private prototype. See DAR-26
+# and docs/decisions.md before building anything that assumes it stays.
 gpu_image = (
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("ffmpeg")

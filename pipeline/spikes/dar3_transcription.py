@@ -53,6 +53,8 @@ VOL = "/vol"
 # Separation and transcription get separate images on purpose. They disagree about
 # numpy and about half of scipy, and keeping them apart here mirrors how they will
 # run in production anyway: one GPU stage, one CPU stage.
+# Demucs' weights are research-use only, which is fine for a spike and not fine
+# for a paid product. See DAR-26 and docs/decisions.md.
 separate_image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("ffmpeg")
