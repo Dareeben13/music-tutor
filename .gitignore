@@ -14,6 +14,13 @@ __pycache__/
 .env.local
 *.local
 
+# Audio. Clips and stems are large, and none of them belong in git. The spike
+# writes them to a Modal volume and they come down to a scratch folder.
+*.wav
+*.mp3
+*.m4a
+*.mid
+
 # OS
 .DS_Store
 
