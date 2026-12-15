@@ -1,0 +1,59 @@
+{
+  "clip": "lesson-arpeggio",
+  "separation": [
+    {
+      "clip": "lesson-arpeggio",
+      "model": "htdemucs_6s",
+      "device": "cuda",
+      "gpu_name": "Tesla T4",
+      "clip_seconds": 120.08,
+      "model_load_seconds": 1.87,
+      "separate_seconds": 9.7,
+      "total_seconds": 34.91,
+      "realtime_factor": 0.081,
+      "stem_rms": {
+        "drums": 0.03012,
+        "bass": 0.01017,
+        "other": 0.02873,
+        "vocals": 0.00167,
+        "guitar": 0.14103,
+        "piano": 0.00506
+      },
+      "stem_share": {
+        "drums": 0.139,
+        "bass": 0.047,
+        "other": 0.133,
+        "vocals": 0.008,
+        "guitar": 0.651,
+        "piano": 0.023
+      }
+    }
+  ],
+  "transcription": [
+    {
+      "note_count": 536,
+      "notes_per_second": 4.5,
+      "pitch_min": 35,
+      "pitch_max": 79,
+      "below_low_e": 27,
+      "well_below_low_e": 0,
+      "above_24th_fret": 0,
+      "median_length_ms": 220.6,
+      "under_50ms": 0,
+      "under_80ms": 0,
+      "median_amplitude": 0.566,
+      "quiet_notes": 0,
+      "max_polyphony": 5,
+      "mean_polyphony": 1.31,
+      "over_6_voices": 0,
+      "silent_share": 0.222,
+      "clip": "lesson-arpeggio",
+      "model": "htdemucs_6s",
+      "params": "balanced",
+      "stem": "guitar",
+      "transcribe_seconds": 25.72,
+      "midi": "out/lesson-arpeggio/htdemucs_6s/balanced.mid",
+      "compare_wav": "out/lesson-arpeggio/htdemucs_6s/balanced_compare.wav"
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "clip": "duo-jam",
+  "separation": [
+    {
+      "clip": "duo-jam",
+      "model": "htdemucs_6s",
+      "device": "cuda",
+      "gpu_name": "Tesla T4",
+      "clip_seconds": 124.94,
+      "model_load_seconds": 1.55,
+      "separate_seconds": 8.71,
+      "total_seconds": 21.72,
+      "realtime_factor": 0.07,
+      "stem_rms": {
+        "drums": 0.02657,
+        "bass": 0.06294,
+        "other": 0.07977,
+        "vocals": 0.05853,
+        "guitar": 0.04472,
+        "piano": 0.00034
+      },
+      "stem_share": {
+        "drums": 0.097,
+        "bass": 0.231,
+        "other": 0.292,
+        "vocals": 0.214,
+        "guitar": 0.164,
+        "piano": 0.001
+      }
+    }
+  ],
+  "transcription": [
+    {
+      "note_count": 170,
+      "notes_per_second": 1.4,
+      "pitch_min": 35,
+      "pitch_max": 75,
+      "below_low_e": 17,
+      "well_below_low_e": 0,
+      "above_24th_fret": 0,
+      "median_length_ms": 278.6,
+      "under_50ms": 0,
+      "under_80ms": 0,
+      "median_amplitude": 0.534,
+      "quiet_notes": 0,
+      "max_polyphony": 3,
+      "mean_polyphony": 0.45,
+      "over_6_voices": 0,
+      "silent_share": 0.606,
+      "clip": "duo-jam",
+      "model": "htdemucs_6s",
+      "params": "strict",
+      "stem": "guitar",
+      "transcribe_seconds": 22.9,
+      "midi": "out/duo-jam/htdemucs_6s/strict.mid",
+      "compare_wav": "out/duo-jam/htdemucs_6s/strict_compare.wav"
+    }
+  ]
+}

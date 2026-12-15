@@ -1,8 +1,10 @@
 # Can Demucs and Basic Pitch transcribe a guitar clip well enough to teach from?
 
-DAR-3. Ran on 2026-12-15. The pipeline has been run and measured on two clips.
-The by-ear scoring the ticket asks for is still open, and so are the other eight
-clips of the test set.
+DAR-3. First pass on 2026-12-15 over two clips, second pass the same day over
+seven more. The by-ear scoring of the first set came back and is recorded under
+"Second pass" at the end, along with everything the nine new runs changed. Read
+that section before acting on anything above it, because it overturns one of the
+recommendations here.
 
 ## Why we ran this
 
@@ -191,3 +193,162 @@ nobody hits them twice. Basic Pitch supports Python 3.11 and Demucs 4.0.1 predat
 images. And a Modal container keeps the volume view it mounted with, so a function
 reading what another function just wrote has to call `reload()` first or it will
 fail on a file that is plainly there.
+
+## Second pass, 2026-12-15: seven more clips
+
+Seven clips arrived and went through the same harness, plus two extra passes to
+test a fix. Twenty-eight separations in total, $0.0796 of GPU, no failures.
+
+### The clips
+
+All seven are vertical phone video between 31 and 127 seconds, which is the input
+the product will actually get rather than anything clean.
+
+| Clip | Length | What it is | Guitar share |
+| --- | --- | --- | --- |
+| `outdoor-fretboard` | 60 s | Solo electric, close-up, outdoors | 72% |
+| `lesson-arpeggio` | 2 m 02 | Guitar tutorial, Em triad arpeggio, text overlay | 66% |
+| `solo-bedroom` | 65 s | Electric over a backing track | 36% |
+| `duo-jam` | 2 m 07 | Two guitarists in a room | 15% |
+| `band-outdoor` | 54 s | Full band, guitar and keys and drums | 4% |
+| `bass-solo` | 31 s | Solo bass | 5% |
+| `bass-headphones` | 61 s | Solo bass over a backing track | 2% |
+
+Guitar share is the `htdemucs_6s` guitar stem as a fraction of total stem energy.
+It turns out to be the most useful single number in the whole spike.
+
+### Six stems against four is now settled
+
+The first pass called this on one clean clip. Seven more make it clear, and show
+exactly where the difference lives.
+
+| Clip | Guitar share | Four-stem notes | Six-stem notes | They disagree by |
+| --- | --- | --- | --- | --- |
+| `outdoor-fretboard` | 72% | 291 | 292 | 0% |
+| `lesson-arpeggio` | 66% | 950 | 874 | 8% |
+| `solo-bedroom` | 36% | 735 | 440 | 40% |
+| `duo-jam` | 15% | 835 | 442 | 47% |
+| `band-outdoor` | 4% | 457 | 53 | 88% |
+
+The separator only matters in proportion to how buried the guitar is. On a
+guitar-forward clip the two models are interchangeable. On the band clip they
+differ by a factor of nine, and the reason is visible in the stem shares: the
+six-stem model puts 20% of the energy in `piano`, which is right, because there is
+a keyboard player in the video. The four-stem model has no piano stem and no guitar
+stem, so both land in `other` and we transcribe the keyboard as if it were guitar.
+
+This also narrows DAR-26. Replacing Demucs is urgent for the messy clips and close
+to irrelevant for the clean ones.
+
+### The tuned setting was backwards, and is now fixed
+
+The first pass noticed that `tuned` produced more notes than `default` and
+correctly traced it to the 60 ms minimum note length. What it did not say is that
+Basic Pitch's own default for that parameter is 127.7 ms, confirmed in
+`basic_pitch/inference.py`. So `tuned` set a floor at under half the default. It was
+written to remove short ghost notes and it allowed twice as many through, which is
+why it added notes on all nine runs. That is a bug in the spike, not a finding about
+the model.
+
+Two corrected settings now exist alongside it, both measured on the same clips:
+
+| Setting | Onset | Frame | Minimum length |
+| --- | --- | --- | --- |
+| `default` | 0.5 | 0.3 | 127.7 ms |
+| `tuned` (broken, kept for the record) | 0.6 | 0.3 | 60 ms |
+| `strict` | 0.6 | 0.4 | 190 ms |
+| `balanced` | 0.6 | 0.4 | 127.7 ms |
+
+Measured on the `htdemucs_6s` guitar stem. "Out" is the share of notes that do not
+fit the best single scale for the clip. "Oct" is the share that overlap a louder
+note exactly twelve semitones away.
+
+| Clip | default n / out / oct | balanced n / out / oct | strict n / out / oct |
+| --- | --- | --- | --- |
+| `outdoor-fretboard` | 292 / 0.2% / 16.1% | 221 / 0.4% / 13.1% | 166 / 0.0% / 14.5% |
+| `lesson-arpeggio` | 874 / 11.5% / 20.0% | 536 / 11.0% / 10.4% | 338 / 9.5% / 13.6% |
+| `solo-bedroom` | 440 / 1.9% / 10.9% | 282 / 0.8% / 5.3% | 166 / 2.0% / 6.0% |
+| `duo-jam` | 442 / 7.3% / 17.0% | 247 / 9.3% / 6.9% | 170 / 10.4% / 4.7% |
+| `band-outdoor` | 53 / 6.1% / 7.5% | 18 / 6.1% / 5.6% | 7 / 0.0% / 0.0% |
+
+`balanced` is the one to use. It roughly halves the octave doubles while keeping
+about two thirds of the notes, and it wins on that measure on three of the five.
+`strict` cuts too deep: median note length on these clips is 220 to 230 ms, so a
+190 ms floor throws away the shortest third, and on the two busiest clips a new
+note starts every 139 ms. Its good scores on `band-outdoor` are meaningless because
+only seven notes survive.
+
+### The ghosting is octave errors, not wrong notes
+
+This is the useful diagnosis and it changes what is worth fixing.
+
+On `lesson-arpeggio`, where the overlay states the material is an Em triad
+arpeggio, the transcription is 49% E, G and B, 89% in the key of E minor, and 11%
+outside it. So the model mostly gets the pitch class right.
+
+On `outdoor-fretboard`, the cleanest clip in the set, only 0.2% of notes fall
+outside the key, but 16% are octave doubles. Those two numbers together say the
+model is naming the right note and the wrong register. An octave double is in key by
+definition, which is why one metric catches it and the other cannot.
+
+Separation quality does not drive this. `outdoor-fretboard` has the same octave
+rate as the messy clips and the two separation models agree on it to within one
+note, so the octave errors come from Basic Pitch.
+
+One idea from earlier is now dead. Filtering ghosts on Basic Pitch's per-note
+amplitude does not work: the quieter note in an octave pair is usually 70 to 100%
+as loud as its partner, so no threshold separates a ghost from a guitarist genuinely
+playing in octaves. At a 0.5 ratio the filter removes under 1.3% of notes on every
+clip. Pitch and duration priors are worth trying. Confidence alone is not.
+
+### Two of the seven are bass, which the pipeline handles badly
+
+The harness only ever read the guitar stem, so a bass clip came back as a near-empty
+transcription that looked like a model failure and was really a routing failure.
+`--stem` now overrides which stem gets transcribed.
+
+Pointed at the bass stem, those clips score 0% and 1.7% out of key against 11.5% for
+the guitar lesson. Bass is monophonic and low, so Basic Pitch finds it much easier.
+Pointed at the guitar stem they produce 44 to 313 notes of essentially invented
+content, and in one case that invented content scores 0% out of key, because it is
+bleed from a bass playing in key. Harmonic plausibility cannot detect a
+wrong-instrument result. Stem share can: the bass clips put 50% and 59% of their
+energy in `bass` against 2% and 5% in `guitar`.
+
+The product consequence is bigger than the spike. Someone uploading a bass video
+today gets silence and no explanation. Instrument detection belongs at upload,
+before separation, and the stem shares we already compute are most of a detector.
+The band clip shows it is not trivial: its guitar share of 4% looks like the bass
+clips, so the rule needs more than one threshold.
+
+A caveat on the report's own numbers: `below_low_e` counts notes under MIDI 40,
+which is the low E of a guitar. A four-string bass goes down to MIDI 28, so that
+column is meaningless on the bass runs and the guitar frequency window in
+`balanced` is wrong for them too.
+
+### What these numbers still cannot say
+
+Parameters alone move the note count on one clip from 874 to 338, a factor of 2.6,
+and across settings and models the range is wider still. Every metric in this
+section is a proxy. Out-of-key share is fitted to the transcription and then used to
+score it, so ghosts drag the estimate toward themselves and it understates the
+error. Octave rate flags a pattern that real players sometimes produce.
+
+There is no way to choose between `default`, `balanced` and `strict` from this data,
+because nothing here knows what was actually played. That is the argument for
+scoring against GuitarSet, where the ground truth exists.
+
+### What to do next
+
+Listen to `~/Downloads/dar3-listening-2/`, which has eight files and a note saying
+what each one decides. The pair that matters most is `1_cleanest_6s_default`
+against `2b_cleanest_6s_balanced`, because it is the only thing that can confirm or
+kill the octave diagnosis.
+
+Switch the default to `htdemucs_6s` with `balanced`, which the arranger work in M1
+should assume.
+
+Add instrument detection at upload, before separation. Stem shares are most of it.
+
+Score the candidates against GuitarSet ground truth. Without it, further parameter
+tuning is guesswork dressed up as measurement.

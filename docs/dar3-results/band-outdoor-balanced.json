@@ -1,0 +1,59 @@
+{
+  "clip": "band-outdoor",
+  "separation": [
+    {
+      "clip": "band-outdoor",
+      "model": "htdemucs_6s",
+      "device": "cuda",
+      "gpu_name": "Tesla T4",
+      "clip_seconds": 52.05,
+      "model_load_seconds": 1.67,
+      "separate_seconds": 5.64,
+      "total_seconds": 22.04,
+      "realtime_factor": 0.108,
+      "stem_rms": {
+        "drums": 0.1177,
+        "bass": 0.11162,
+        "other": 0.00039,
+        "vocals": 0.01087,
+        "guitar": 0.01294,
+        "piano": 0.06324
+      },
+      "stem_share": {
+        "drums": 0.372,
+        "bass": 0.352,
+        "other": 0.001,
+        "vocals": 0.034,
+        "guitar": 0.041,
+        "piano": 0.2
+      }
+    }
+  ],
+  "transcription": [
+    {
+      "note_count": 18,
+      "notes_per_second": 0.37,
+      "pitch_min": 41,
+      "pitch_max": 69,
+      "below_low_e": 0,
+      "well_below_low_e": 0,
+      "above_24th_fret": 0,
+      "median_length_ms": 180.0,
+      "under_50ms": 0,
+      "under_80ms": 0,
+      "median_amplitude": 0.512,
+      "quiet_notes": 0,
+      "max_polyphony": 2,
+      "mean_polyphony": 0.08,
+      "over_6_voices": 0,
+      "silent_share": 0.925,
+      "clip": "band-outdoor",
+      "model": "htdemucs_6s",
+      "params": "balanced",
+      "stem": "guitar",
+      "transcribe_seconds": 17.97,
+      "midi": "out/band-outdoor/htdemucs_6s/balanced.mid",
+      "compare_wav": "out/band-outdoor/htdemucs_6s/balanced_compare.wav"
+    }
+  ]
+}

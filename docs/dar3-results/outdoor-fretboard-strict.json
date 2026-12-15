@@ -1,0 +1,59 @@
+{
+  "clip": "outdoor-fretboard",
+  "separation": [
+    {
+      "clip": "outdoor-fretboard",
+      "model": "htdemucs_6s",
+      "device": "cuda",
+      "gpu_name": "Tesla T4",
+      "clip_seconds": 57.69,
+      "model_load_seconds": 1.45,
+      "separate_seconds": 5.19,
+      "total_seconds": 12.61,
+      "realtime_factor": 0.09,
+      "stem_rms": {
+        "drums": 0.04079,
+        "bass": 9e-05,
+        "other": 0.00479,
+        "vocals": 0.01323,
+        "guitar": 0.14316,
+        "piano": 0.00431
+      },
+      "stem_share": {
+        "drums": 0.198,
+        "bass": 0.0,
+        "other": 0.023,
+        "vocals": 0.064,
+        "guitar": 0.694,
+        "piano": 0.021
+      }
+    }
+  ],
+  "transcription": [
+    {
+      "note_count": 166,
+      "notes_per_second": 3.09,
+      "pitch_min": 37,
+      "pitch_max": 71,
+      "below_low_e": 1,
+      "well_below_low_e": 0,
+      "above_24th_fret": 0,
+      "median_length_ms": 348.3,
+      "under_50ms": 0,
+      "under_80ms": 0,
+      "median_amplitude": 0.607,
+      "quiet_notes": 0,
+      "max_polyphony": 6,
+      "mean_polyphony": 1.5,
+      "over_6_voices": 0,
+      "silent_share": 0.23,
+      "clip": "outdoor-fretboard",
+      "model": "htdemucs_6s",
+      "params": "strict",
+      "stem": "guitar",
+      "transcribe_seconds": 28.44,
+      "midi": "out/outdoor-fretboard/htdemucs_6s/strict.mid",
+      "compare_wav": "out/outdoor-fretboard/htdemucs_6s/strict_compare.wav"
+    }
+  ]
+}

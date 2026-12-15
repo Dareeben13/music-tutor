@@ -1,0 +1,59 @@
+{
+  "clip": "solo-bedroom",
+  "separation": [
+    {
+      "clip": "solo-bedroom",
+      "model": "htdemucs_6s",
+      "device": "cuda",
+      "gpu_name": "Tesla T4",
+      "clip_seconds": 63.05,
+      "model_load_seconds": 1.36,
+      "separate_seconds": 5.65,
+      "total_seconds": 15.69,
+      "realtime_factor": 0.09,
+      "stem_rms": {
+        "drums": 0.0852,
+        "bass": 0.05412,
+        "other": 0.03615,
+        "vocals": 0.00035,
+        "guitar": 0.09818,
+        "piano": 0.00181
+      },
+      "stem_share": {
+        "drums": 0.309,
+        "bass": 0.196,
+        "other": 0.131,
+        "vocals": 0.001,
+        "guitar": 0.356,
+        "piano": 0.007
+      }
+    }
+  ],
+  "transcription": [
+    {
+      "note_count": 166,
+      "notes_per_second": 2.69,
+      "pitch_min": 46,
+      "pitch_max": 87,
+      "below_low_e": 0,
+      "well_below_low_e": 0,
+      "above_24th_fret": 0,
+      "median_length_ms": 278.6,
+      "under_50ms": 0,
+      "under_80ms": 0,
+      "median_amplitude": 0.593,
+      "quiet_notes": 0,
+      "max_polyphony": 3,
+      "mean_polyphony": 0.87,
+      "over_6_voices": 0,
+      "silent_share": 0.346,
+      "clip": "solo-bedroom",
+      "model": "htdemucs_6s",
+      "params": "strict",
+      "stem": "guitar",
+      "transcribe_seconds": 28.26,
+      "midi": "out/solo-bedroom/htdemucs_6s/strict.mid",
+      "compare_wav": "out/solo-bedroom/htdemucs_6s/strict_compare.wav"
+    }
+  ]
+}

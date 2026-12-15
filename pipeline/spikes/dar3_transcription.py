@@ -25,6 +25,11 @@ Then, from the pipeline directory:
 
     modal run spikes/dar3_transcription.py --clip clipA
 
+If the clip is not a guitar, point it at the right stem instead, which is how a
+bass clip gets measured rather than just failing:
+
+    modal run spikes/dar3_transcription.py --clip clipB --stem bass
+
 Everything lands in the volume under out/<clip>/. Pull it down to score by ear:
 
     modal volume get dar3-spike out ./dar3-out
@@ -94,8 +99,40 @@ PARAM_SETS = {
     "default": {},
     "tuned": {
         "onset_threshold": 0.6,
+        # Basic Pitch's own default is 127.7 ms, so this is looser, not tighter.
+        # Left as it was because the first run used it and the numbers are in the
+        # report; `strict` below is the corrected version. See DAR-3.
         "frame_threshold": 0.3,
         "minimum_note_length": 60.0,
+        "minimum_frequency": 60.0,
+        "maximum_frequency": 1400.0,
+    },
+    # What `tuned` was meant to be. Every value here is at or above Basic Pitch's
+    # default, so each one can only remove notes:
+    #   onset 0.6        default 0.5, so an onset needs more evidence
+    #   frame 0.4        default 0.3, so a note has to stay audible to survive
+    #   length 190 ms    default 127.7, and under a tenth of a second is a click
+    # The frequency window is unchanged: 60 Hz sits just under B1, the low string
+    # on a 7-string, and 1400 Hz just over the 24th fret of the high E.
+    "strict": {
+        "onset_threshold": 0.6,
+        "frame_threshold": 0.4,
+        "minimum_note_length": 190.0,
+        "minimum_frequency": 60.0,
+        "maximum_frequency": 1400.0,
+    },
+    # `strict` overshoots. Median note length on these clips is 220-230 ms, so a
+    # 190 ms floor throws away roughly the shortest third, and on the two busiest
+    # clips notes arrive every 139 ms. This keeps the two tightenings that are
+    # defensible and leaves the length floor at Basic Pitch's own default.
+    #
+    # Which of the three is actually best is not answerable from these numbers.
+    # Picking between them needs ground truth, which is what the GuitarSet
+    # benchmark is for.
+    "balanced": {
+        "onset_threshold": 0.6,
+        "frame_threshold": 0.4,
+        "minimum_note_length": 127.7,
         "minimum_frequency": 60.0,
         "maximum_frequency": 1400.0,
     },
@@ -173,8 +210,15 @@ def separate(clip: str, model_name: str) -> dict:
 
 
 @app.function(image=transcribe_image, volumes={VOL: vol}, timeout=1800, cpu=4.0)
-def transcribe(clip: str, model_name: str, params_name: str) -> dict:
-    """Turn one stem into notes, write the MIDI, and describe what came out."""
+def transcribe(
+    clip: str, model_name: str, params_name: str, stem: str | None = None
+) -> dict:
+    """Turn one stem into notes, write the MIDI, and describe what came out.
+
+    `stem` overrides which stem gets transcribed. It defaults to whichever one holds
+    the guitar, which is the only one the product cares about, but a bass clip needs
+    the bass stem and the override is how that gets measured.
+    """
     from basic_pitch import ICASSP_2022_MODEL_PATH
     from basic_pitch.inference import predict
 
@@ -183,9 +227,13 @@ def transcribe(clip: str, model_name: str, params_name: str) -> dict:
     # missing file that is plainly sitting there.
     vol.reload()
 
-    stem = GUITAR_STEM[model_name]
+    default_stem = GUITAR_STEM[model_name]
+    stem = stem or default_stem
+    # Outputs from an overridden stem get their own names so a second run does not
+    # quietly overwrite the first one's results.
+    prefix = params_name if stem == default_stem else f"{stem}_{params_name}"
     stem_path = f"{VOL}/out/{clip}/{model_name}/{stem}.wav"
-    out_midi = f"{VOL}/out/{clip}/{model_name}/{params_name}.mid"
+    out_midi = f"{VOL}/out/{clip}/{model_name}/{prefix}.mid"
 
     started = time.monotonic()
     _, midi_data, notes = predict(
@@ -207,7 +255,7 @@ def transcribe(clip: str, model_name: str, params_name: str) -> dict:
     )
 
     # Stem left, transcription right. Playable evidence beats a note count.
-    compare = f"{VOL}/out/{clip}/{model_name}/{params_name}_compare.wav"
+    compare = f"{VOL}/out/{clip}/{model_name}/{prefix}_compare.wav"
     write_compare_wav(stem_path, notes, compare)
     stats["compare_wav"] = compare.replace(f"{VOL}/", "")
 
@@ -217,7 +265,7 @@ def transcribe(clip: str, model_name: str, params_name: str) -> dict:
         {"start": round(s, 4), "end": round(e, 4), "pitch": int(p), "amp": round(float(a), 4)}
         for s, e, p, a, *_ in notes
     ]
-    with open(f"{VOL}/out/{clip}/{model_name}/{params_name}_notes.json", "w") as fh:
+    with open(f"{VOL}/out/{clip}/{model_name}/{prefix}_notes.json", "w") as fh:
         json.dump(events, fh)
     vol.commit()
     return stats
@@ -304,7 +352,12 @@ def write_compare_wav(stem_path: str, notes: list, out_path: str) -> None:
 
 
 @app.local_entrypoint()
-def main(clip: str, models: str = ",".join(MODELS), params: str = ",".join(PARAM_SETS)):
+def main(
+    clip: str,
+    models: str = ",".join(MODELS),
+    params: str = ",".join(PARAM_SETS),
+    stem: str = "",
+):
     """Run every model and setting on one clip and print what came back."""
     results = {"clip": clip, "separation": [], "transcription": []}
 
@@ -320,7 +373,7 @@ def main(clip: str, models: str = ",".join(MODELS), params: str = ",".join(PARAM
         print(f"  stem share: {sep['stem_share']}")
 
         for params_name in params.split(","):
-            stats = transcribe.remote(clip, model_name, params_name)
+            stats = transcribe.remote(clip, model_name, params_name, stem or None)
             results["transcription"].append(stats)
             print(
                 f"  {params_name}: {stats['note_count']} notes, "
