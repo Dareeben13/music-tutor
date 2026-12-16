@@ -1,0 +1,406 @@
+/* Signed-in shell and the Lessons library, from the "Lessons library" board. */
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- Header ---- */
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 12px 20px 12px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--glass);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+
+.app-header__spacer {
+  flex: 1;
+}
+
+.tabs,
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 22px;
+  background: var(--surface2);
+}
+
+.tabs__tab {
+  display: flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 19px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dim);
+  transition:
+    transform var(--press) ease-out,
+    background-color 200ms,
+    color 200ms;
+}
+
+.tabs__tab[aria-current='page'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.account {
+  position: relative;
+}
+
+.account__button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  background: var(--hand);
+}
+
+.account__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 220px;
+  max-width: calc(100vw - 32px);
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), var(--card-shadow);
+  animation: rise var(--spring-control) var(--spring) both;
+}
+
+.account__email {
+  margin: 0 2px 12px;
+  font-size: 13px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.account__menu .button {
+  width: 100%;
+}
+
+/* ---- Library ---- */
+
+.library {
+  flex: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+}
+
+.library__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 24px;
+}
+
+.library__intro {
+  flex: 1 1 420px;
+}
+
+.library__title {
+  margin: 0;
+  font-size: clamp(32px, 5vw, 46px);
+  line-height: 1.05;
+  font-weight: 750;
+  letter-spacing: -0.032em;
+}
+
+.library__lede {
+  margin: 12px 0 0;
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+.library__upload {
+  flex: none;
+  padding: 0 22px 0 18px;
+  border-radius: 24px;
+}
+
+.library__filters {
+  margin-top: 28px;
+}
+
+.segmented__option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 19px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dim);
+  transition:
+    transform var(--press) ease-out,
+    background-color 200ms,
+    color 200ms,
+    box-shadow 200ms;
+}
+
+.segmented__option[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--hand);
+  color: var(--text);
+}
+
+.segmented__option[aria-pressed='true'] .count {
+  background: var(--surface2);
+}
+
+/* "Waiting on you" always stands out: ochre, with dark text on the fill. */
+.segmented__option[data-filter='waiting'] .count {
+  background: var(--finger-2);
+  color: var(--on-finger);
+}
+
+.library__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.library__note {
+  margin: 24px 4px 0;
+  font-size: 14px;
+  color: var(--dim);
+}
+
+.library__retry {
+  font-weight: 650;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- Lesson card ---- */
+
+.lesson-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+
+.lift {
+  transition:
+    transform var(--spring-control) var(--spring),
+    box-shadow 300ms;
+}
+
+@media (hover: hover) {
+  .lift:hover {
+    transform: translateY(-3px);
+  }
+}
+
+.lesson-card__stage {
+  height: 112px;
+  padding: 0 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  background: var(--stage);
+}
+
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.wave span {
+  flex: 1;
+  border-radius: 2px;
+}
+
+.lesson-card__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px 18px;
+}
+
+.lesson-card__head {
+  min-width: 0;
+}
+
+.lesson-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lesson-card__meta {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.lesson-card__row {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.lesson-card__status {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lesson-card__status.is-cleared {
+  color: var(--ink-1);
+}
+
+.lesson-card__pick {
+  flex: none;
+  min-height: 0;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.lesson-card__open {
+  flex: none;
+  gap: 4px;
+  min-height: 0;
+  height: 40px;
+  padding: 0 12px 0 15px;
+  border-radius: 20px;
+}
+
+.lesson-card__when {
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.ring-stack {
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.ring-stack__arc,
+.spring-size {
+  transition:
+    stroke-dashoffset var(--spring-control) var(--spring),
+    width var(--spring-control) var(--spring);
+}
+
+.job-bar {
+  flex: none;
+  width: 96px;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--surface2);
+}
+
+.job-bar__fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--finger-2);
+}
+
+/* ---- Narrow screens ---- */
+
+@media (max-width: 720px) {
+  .app-header {
+    padding: 10px 16px;
+  }
+
+  .library {
+    padding: 32px 16px 48px;
+  }
+
+  .library__intro {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  .job-bar {
+    width: 56px;
+  }
+}
+
+/* ---- Motion and transparency preferences ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .tabs__tab,
+  .segmented__option,
+  .lift,
+  .ring-stack__arc,
+  .spring-size {
+    transition: none;
+  }
+
+  .lift:hover {
+    transform: none;
+  }
+
+  .account__menu {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--surface);
+  }
+}

@@ -1,21 +1,17 @@
 import { PATHS } from '../../app/routes';
-import { useReportScreenState } from '../../app/screenState';
 import { useAuth } from '../../lib/auth/context';
+import { useLesson } from '../../lib/library/context';
 import { readPreferences } from '../../lib/preferences';
 import { levelName } from '../../lib/levels';
-import { Link, useRouter } from '../../lib/router';
-import { Logo } from '../welcome/WelcomeLayout';
+import { Link } from '../../lib/router';
+import { AppHeader } from '../shell/AppHeader';
 
-// Stand-ins for screens other tickets build: the Library (DAR-21), upload
-// (DAR-6) and the sample lesson. They exist so sign-in has somewhere real to
-// land and can be checked end to end.
+// Stand-ins for screens other tickets build: upload (DAR-6), the sample
+// lesson, processing (DAR-7, DAR-12), the part picker (DAR-8) and the lesson
+// player (DAR-13). They exist so sign-in and the Library have somewhere real
+// to land and can be checked end to end.
 
 const COPY = {
-  library: {
-    title: 'Your lessons',
-    body: 'Nothing here yet. Add your first clip and its lesson shows up here.',
-    note: 'Placeholder for the Lessons library.',
-  },
   upload: {
     title: 'Drop in a clip',
     body: 'A video or song with guitar in it, 30 seconds to 5 minutes.',
@@ -26,44 +22,41 @@ const COPY = {
     body: 'A short lesson to try before you upload anything.',
     note: 'Placeholder for the sample lesson.',
   },
+  lesson: {
+    title: 'Lesson',
+    body: 'The phrase you left off on, on the fretboard.',
+    note: 'Placeholder for the lesson player (DAR-13).',
+  },
+  parts: {
+    title: 'Which part do you want to learn?',
+    body: 'Each part the clip was split into, with a Listen button.',
+    note: 'Placeholder for the part picker (DAR-8).',
+  },
+  processing: {
+    title: 'Splitting your clip',
+    body: 'Each stage ticks off as it finishes. You can leave, we’ll keep going.',
+    note: 'Placeholder for Processing (DAR-7, DAR-12).',
+  },
 } as const;
 
-export function PlaceholderScreen({ screen }: { screen: keyof typeof COPY }) {
-  const { client, session, refresh } = useAuth();
-  const { navigate } = useRouter();
+export type PlaceholderKind = keyof typeof COPY;
+
+export function PlaceholderScreen({ screen, lessonId }: { screen: PlaceholderKind; lessonId?: string }) {
+  const { session } = useAuth();
   const prefs = readPreferences();
   const c = COPY[screen];
-  useReportScreenState(screen === 'library' ? 'library' : null);
-
-  const signOut = async () => {
-    await client.signOut();
-    refresh();
-    navigate(PATHS.signIn);
-  };
 
   return (
-    <div className="welcome">
-      <header className="welcome__header">
-        <Logo />
-        <nav className="welcome__header-end" aria-label="Main">
-          <Link to={PATHS.upload} className="button button--ghost">
-            Add a clip
-          </Link>
-          <Link to={PATHS.library} className="button button--ghost" aria-current={screen === 'library' ? 'page' : undefined}>
-            Library
-          </Link>
-          <button type="button" className="button button--secondary" onClick={() => void signOut()}>
-            Sign out
-          </button>
-        </nav>
-      </header>
+    <div className="app">
+      <AppHeader />
       <main className="placeholder">
         <div className="placeholder__card step-in">
+          {lessonId !== undefined && <LessonName id={lessonId} />}
           <h1 className="display display--sm">{c.title}</h1>
           <p className="lede lede--sm">{c.body}</p>
-          {screen === 'library' && (
-            <Link to={PATHS.upload} className="button button--primary button--xl press">
-              Add your first clip
+          {lessonId !== undefined && (
+            <Link to={PATHS.library} className="button button--secondary button--lg press">
+              Back to your lessons
             </Link>
           )}
           <p className="faint small after-actions">
@@ -74,4 +67,10 @@ export function PlaceholderScreen({ screen }: { screen: keyof typeof COPY }) {
       </main>
     </div>
   );
+}
+
+function LessonName({ id }: { id: string }) {
+  const lesson = useLesson(id);
+  if (lesson === undefined) return null;
+  return <p className="eyebrow">{lesson ? lesson.title : 'No lesson with that link'}</p>;
 }
