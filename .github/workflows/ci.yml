@@ -13,15 +13,19 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+      # Installs the pnpm version pinned in web/package.json's packageManager field.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npm run check
-      - run: npm test
-      - run: npm run build
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check
+      - run: pnpm test
+      - run: pnpm run build
 
   pipeline:
     runs-on: ubuntu-latest
