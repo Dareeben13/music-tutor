@@ -13,8 +13,8 @@ Upload a video of someone playing, pick the part you want to learn, and an AI tu
 ```sh
 cd web
 cp ../.env.example .env.local   # fill in the PUBLIC_ values
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 ## Running the pipeline
@@ -54,7 +54,7 @@ are still open (DAR-25).
 CI runs these on every push:
 
 ```sh
-cd web && npm run check && npm test && npm run build
+cd web && pnpm check && pnpm test && pnpm build
 cd pipeline && ruff check . && pytest
 ```
 
