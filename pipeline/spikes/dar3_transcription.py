@@ -10,11 +10,13 @@ interesting question is not "does it work" but which combination is worth keepin
 
   htdemucs     four stems, guitar is buried in `other` with the keys and synths
   htdemucs_6s  six stems, guitar gets its own
-  default      Basic Pitch out of the box, and what scored best by ear
+  default      Basic Pitch out of the box, and the fallback if recall matters most
   tuned        broken, kept for the record: its note-length floor is below the
                library default, so it adds notes instead of removing them
-  strict       every threshold at or above the default, which cuts too deep
-  balanced     between the two, and still audibly drops real notes
+  strict       every threshold at or above the default, and it cuts too deep.
+               Audibly drops notes, and loses to `balanced` on the metrics too
+  balanced     `strict` with the length floor back at the library default, and
+               what the pipeline should use
 
 Setup, once:
 
@@ -117,6 +119,10 @@ PARAM_SETS = {
     #   length 190 ms    default 127.7, and under a tenth of a second is a click
     # The frequency window is unchanged: 60 Hz sits just under B1, the low string
     # on a 7-string, and 1400 Hz just over the 24th fret of the high E.
+    #
+    # Measured and then heard to overshoot. It is dominated by `balanced` below:
+    # fewer notes AND a worse octave-double rate on the cleanest clip. Kept as a
+    # benchmark candidate, not as a setting to ship.
     "strict": {
         "onset_threshold": 0.6,
         "frame_threshold": 0.4,
@@ -129,12 +135,10 @@ PARAM_SETS = {
     # clips notes arrive every 139 ms. This keeps the two tightenings that are
     # defensible and leaves the length floor at Basic Pitch's own default.
     #
-    # Scored by ear on 2026-12-16 and it lost. Against `default` on the cleanest
-    # clip it drops 24% of the notes and the playing audibly comes apart, in
-    # exchange for 3 points off the octave-double rate. `default` is the setting
-    # the pipeline should use; the octave doubles have to come out some other way.
-    # Kept here so the GuitarSet benchmark in DAR-28 can score it against ground
-    # truth rather than leave it on one listening session. See DAR-3.
+    # Scored by ear on 2026-12-16 and it held up: clean, with no notes audibly
+    # missing, where `strict` on the same clip was heard as dropping notes. This
+    # is the setting the pipeline uses. `default` is the fallback if anything
+    # downstream turns out to need every note it can get. See DAR-3.
     "balanced": {
         "onset_threshold": 0.6,
         "frame_threshold": 0.4,

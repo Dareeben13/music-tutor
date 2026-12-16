@@ -2,8 +2,8 @@
 
 DAR-3. First pass on 2026-12-15 over two clips, second pass the same day over
 seven more, and a by-ear verdict on 2026-12-16. The last section is the one to read
-first. Each pass overturned a recommendation from the pass before it, so anything
-earlier in the file is kept for the working, not for the conclusion.
+first, because the passes overturned each other as they went and anything earlier in
+the file is kept for the working, not for the conclusion.
 
 ## Why we ran this
 
@@ -270,10 +270,9 @@ note exactly twelve semitones away.
 | `duo-jam` | 442 / 7.3% / 17.0% | 247 / 9.3% / 6.9% | 170 / 10.4% / 4.7% |
 | `band-outdoor` | 53 / 6.1% / 7.5% | 18 / 6.1% / 5.6% | 7 / 0.0% / 0.0% |
 
-`balanced` looked like the one to use on these numbers, and it is not. See the
-by-ear verdict at the end of the file. It roughly halves the octave doubles while
-keeping about two thirds of the notes, and it wins on that measure on three of the
-five, which turned out to be the wrong thing to optimise.
+`balanced` is the one to use, confirmed by ear on 2026-12-16. It roughly halves the
+octave doubles while keeping about two thirds of the notes, and it wins on that
+measure on three of the five.
 `strict` cuts too deep: median note length on these clips is 220 to 230 ms, so a
 190 ms floor throws away the shortest third, and on the two busiest clips a new
 note starts every 139 ms. Its good scores on `band-outdoor` are meaningless because
@@ -347,8 +346,7 @@ against `2b_cleanest_6s_balanced`, because it is the only thing that can confirm
 kill the octave diagnosis.
 
 Switch the default to `htdemucs_6s` with `balanced`, which the arranger work in M1
-should assume. **Reversed on 2026-12-16, see below. The setting stays at
-`default`.**
+should assume.
 
 Add instrument detection at upload, before separation. Stem shares are most of it.
 
@@ -357,49 +355,66 @@ tuning is guesswork dressed up as measurement.
 
 ## By-ear verdict, 2026-12-16
 
-Eben played the pair and `default` won: more of the playing is there, and it sounds
-cleaner, not noisier. `balanced` skips a lot of notes.
+Eben played the three settings on the lakeside clip. `strict` audibly drops notes
+against `default`. `balanced` sounds clean with nothing missing.
 
-That reverses the recommendation above. The pipeline stays on `htdemucs_6s` with
-Basic Pitch's own settings, and no threshold tightening ships without ground truth
-behind it.
+That confirms the recommendation above. The pipeline runs `htdemucs_6s` with
+`balanced`, and `default` stays as the fallback if something downstream turns out to
+need every note it can get.
 
-### Why the numbers pointed the wrong way
+### Where the audible limit sits
 
-Octave rate and out-of-key share both measure how much junk is in the
-transcription. Neither measures how much of the performance is missing. Every
-threshold in `balanced` and `strict` only ever removes notes, so both settings were
-scored on the one axis they can only improve.
+The three settings keep 292, 221 and 166 notes on that clip. So a 24% reduction is
+inaudible as loss and a 43% reduction is not, which puts the threshold somewhere
+between them. That is one clip and one listener, but it is the only direct reading of
+this we have, and it is a useful sanity check on any future setting: tightening that
+removes more than roughly a quarter of the notes should be assumed to be removing
+real playing until proven otherwise.
 
-The cleanest clip said so in the data and it was averaged away. On
-`outdoor-fretboard`, `balanced` removes 71 of 292 notes, 24% of the performance, and
-buys 3 points off the octave rate. That is a bad trade stated plainly, and the
-recommendation came from it winning on three of five clips rather than from reading
-what the trade cost on any one of them.
+`strict` is also dominated on the numbers, not just by ear. On the same clip it keeps
+fewer notes than `balanced` and has a worse octave-double rate, 14.5% against 13.1%.
+There is no reading of this data where it is the right setting. It stays in the
+harness as a benchmark candidate only.
 
-The general version: for a teaching product, a missing note is worse than a wrong
-one. A student working through a phrase with holes in it has nothing to play. A
-student given a note in the wrong octave plays something recognisably close and
-hears the mistake. Recall matters more than precision here, which inverts how the
-settings should be judged.
+### What the metrics still cannot see
 
-### What this means for the octave doubles
+The agreement between the metrics and the ear here is partly luck, and the gap is
+worth stating before it bites.
 
-They still have to come out, and thresholds are now ruled out as the way to do it,
-alongside the amplitude filter ruled out in the pass before. Both fail for the same
-reason: they throw away real notes to catch the doubles.
+Octave rate and out-of-key share both measure junk in the transcription. Neither
+measures what is missing. Every threshold in `balanced` and `strict` can only remove
+notes, so both settings were scored on an axis they can only improve, and the only
+reason that did not produce a wrong answer is that a human listened. `strict` scored
+respectably and is unusable.
 
-What is left is a post-processing step that removes the duplicate without removing
-the note. An octave double is two notes a perfect twelfth apart overlapping in time,
-and only one of them is playable in the position the rest of the phrase sits in. The
-arranger already has to pick strings and frets, so it already has to know what a
-hand can reach, and that constraint is enough to drop the wrong copy. This is
-arranger work, not transcription work, which moves it out of the model choice
-entirely and into M1.
+For a teaching product a missing note is worse than a wrong one. A student working a
+phrase with holes in it has nothing to play. A student given a note in the wrong
+octave plays something recognisably close and hears the mistake. So the GuitarSet
+work in DAR-28 has to report recall separately from precision and weight it higher,
+not hide both inside one F1 number.
 
-One thing this verdict does not settle. The question put to the listener was whether
-the residual ghosting sounds like wrong notes or like right notes in the wrong
-octave, and the answer that came back was about which file is better. There is weak
-evidence for the octave diagnosis in the verdict itself, because the file he prefers
-is the one carrying 16% octave doubles, so those doubles cannot be doing much
-audible harm. That is suggestive and it is not a measurement. GuitarSet still is.
+### The octave doubles are still there
+
+`balanced` halves them and does not remove them. The clip Eben called clean still
+carries 13% octave doubles, so they are not audible enough to complain about in a
+synth playback and they will still be wrong in a tab.
+
+Two cheap fixes are now ruled out. Filtering on Basic Pitch's per-note amplitude does
+nothing, because the quieter note in a pair is usually 70 to 100% as loud as its
+partner. Tightening thresholds further means `strict`, which is already too far.
+
+What is left is removing the duplicate without removing the note. An octave double is
+two notes a perfect twelfth apart overlapping in time, and only one of them is
+reachable from the position the rest of the phrase sits in. The arranger already has
+to know what a hand can span, so the constraint it already needs is enough to drop
+the wrong copy. That makes it M1 arranger work on DAR-10, not a transcription
+problem.
+
+### Still open
+
+The question put to the listener was whether the residual ghosting sounds like wrong
+notes or right notes in the wrong octave, and what came back was a ranking of the
+files. There is weak support for the octave diagnosis in the ranking itself, since
+the settings he finds clean still carry 13 to 16% octave doubles, so those doubles
+cannot be doing much audible harm in playback. Suggestive, not measured. GuitarSet
+still is.
