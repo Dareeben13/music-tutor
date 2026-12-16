@@ -25,6 +25,16 @@ describe('resolveRoute', () => {
     expect(resolveRoute(`${PATHS.upload}/`, returning)).toEqual({ screen: 'upload' });
   });
 
+  test('lesson screens carry the lesson id and need a finished first run', () => {
+    expect(resolveRoute('/lessons/ig-solo', returning)).toEqual({ screen: 'lesson', lessonId: 'ig-solo' });
+    expect(resolveRoute('/lessons/a%2Fb/parts', returning)).toEqual({ screen: 'parts', lessonId: 'a/b' });
+    expect(resolveRoute('/lessons/x/processing/', returning)).toEqual({ screen: 'processing', lessonId: 'x' });
+    expect(resolveRoute('/lessons/x', fresh)).toEqual({ redirect: PATHS.firstRun });
+    expect(resolveRoute('/lessons/x', null)).toEqual({ redirect: '/' });
+    expect(resolveRoute('/lessons/x/other', returning)).toEqual({ screen: 'not-found' });
+    expect(resolveRoute('/lessons/%E0%A4%A', returning)).toEqual({ screen: 'not-found' });
+  });
+
   test('unknown paths are not found', () => {
     expect(resolveRoute('/nope', returning)).toEqual({ screen: 'not-found' });
   });

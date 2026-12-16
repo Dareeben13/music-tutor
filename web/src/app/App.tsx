@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { CallbackScreen } from '../features/welcome/CallbackScreen';
 import { FirstRunScreen } from '../features/welcome/FirstRunScreen';
 import { SignInScreen } from '../features/welcome/SignInScreen';
+import { LibraryScreen } from '../features/library/LibraryScreen';
 import { PlaceholderScreen } from '../features/placeholder/PlaceholderScreen';
 import { useAuth } from '../lib/auth/context';
 import { useRouter } from '../lib/router';
@@ -31,9 +32,13 @@ export function Routes() {
     case 'first-run':
       return <FirstRunScreen key={key} initialStep={dev.firstRun} />;
     case 'library':
+      return <LibraryScreen key={key} devState={dev.library} />;
     case 'upload':
     case 'sample':
-      return <PlaceholderScreen key={key} screen={resolved.screen} />;
+    case 'lesson':
+    case 'parts':
+    case 'processing':
+      return <PlaceholderScreen key={key} screen={resolved.screen} lessonId={resolved.lessonId} />;
     case 'not-found':
       return <PlaceholderNotFound />;
   }

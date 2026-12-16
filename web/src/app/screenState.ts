@@ -12,6 +12,11 @@ export type ScreenState =
   | 'ready'
   | 'welcome-back'
   | 'library'
+  | 'library-in-progress'
+  | 'library-cleared'
+  | 'library-pick'
+  | 'library-processing'
+  | 'library-empty'
   | null;
 
 let current: ScreenState = null;
