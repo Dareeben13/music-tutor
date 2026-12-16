@@ -1,10 +1,9 @@
 # Can Demucs and Basic Pitch transcribe a guitar clip well enough to teach from?
 
 DAR-3. First pass on 2026-12-15 over two clips, second pass the same day over
-seven more. The by-ear scoring of the first set came back and is recorded under
-"Second pass" at the end, along with everything the nine new runs changed. Read
-that section before acting on anything above it, because it overturns one of the
-recommendations here.
+seven more, and a by-ear verdict on 2026-12-16. The last section is the one to read
+first. Each pass overturned a recommendation from the pass before it, so anything
+earlier in the file is kept for the working, not for the conclusion.
 
 ## Why we ran this
 
@@ -271,8 +270,10 @@ note exactly twelve semitones away.
 | `duo-jam` | 442 / 7.3% / 17.0% | 247 / 9.3% / 6.9% | 170 / 10.4% / 4.7% |
 | `band-outdoor` | 53 / 6.1% / 7.5% | 18 / 6.1% / 5.6% | 7 / 0.0% / 0.0% |
 
-`balanced` is the one to use. It roughly halves the octave doubles while keeping
-about two thirds of the notes, and it wins on that measure on three of the five.
+`balanced` looked like the one to use on these numbers, and it is not. See the
+by-ear verdict at the end of the file. It roughly halves the octave doubles while
+keeping about two thirds of the notes, and it wins on that measure on three of the
+five, which turned out to be the wrong thing to optimise.
 `strict` cuts too deep: median note length on these clips is 220 to 230 ms, so a
 190 ms floor throws away the shortest third, and on the two busiest clips a new
 note starts every 139 ms. Its good scores on `band-outdoor` are meaningless because
@@ -346,9 +347,59 @@ against `2b_cleanest_6s_balanced`, because it is the only thing that can confirm
 kill the octave diagnosis.
 
 Switch the default to `htdemucs_6s` with `balanced`, which the arranger work in M1
-should assume.
+should assume. **Reversed on 2026-12-16, see below. The setting stays at
+`default`.**
 
 Add instrument detection at upload, before separation. Stem shares are most of it.
 
 Score the candidates against GuitarSet ground truth. Without it, further parameter
 tuning is guesswork dressed up as measurement.
+
+## By-ear verdict, 2026-12-16
+
+Eben played the pair and `default` won: more of the playing is there, and it sounds
+cleaner, not noisier. `balanced` skips a lot of notes.
+
+That reverses the recommendation above. The pipeline stays on `htdemucs_6s` with
+Basic Pitch's own settings, and no threshold tightening ships without ground truth
+behind it.
+
+### Why the numbers pointed the wrong way
+
+Octave rate and out-of-key share both measure how much junk is in the
+transcription. Neither measures how much of the performance is missing. Every
+threshold in `balanced` and `strict` only ever removes notes, so both settings were
+scored on the one axis they can only improve.
+
+The cleanest clip said so in the data and it was averaged away. On
+`outdoor-fretboard`, `balanced` removes 71 of 292 notes, 24% of the performance, and
+buys 3 points off the octave rate. That is a bad trade stated plainly, and the
+recommendation came from it winning on three of five clips rather than from reading
+what the trade cost on any one of them.
+
+The general version: for a teaching product, a missing note is worse than a wrong
+one. A student working through a phrase with holes in it has nothing to play. A
+student given a note in the wrong octave plays something recognisably close and
+hears the mistake. Recall matters more than precision here, which inverts how the
+settings should be judged.
+
+### What this means for the octave doubles
+
+They still have to come out, and thresholds are now ruled out as the way to do it,
+alongside the amplitude filter ruled out in the pass before. Both fail for the same
+reason: they throw away real notes to catch the doubles.
+
+What is left is a post-processing step that removes the duplicate without removing
+the note. An octave double is two notes a perfect twelfth apart overlapping in time,
+and only one of them is playable in the position the rest of the phrase sits in. The
+arranger already has to pick strings and frets, so it already has to know what a
+hand can reach, and that constraint is enough to drop the wrong copy. This is
+arranger work, not transcription work, which moves it out of the model choice
+entirely and into M1.
+
+One thing this verdict does not settle. The question put to the listener was whether
+the residual ghosting sounds like wrong notes or like right notes in the wrong
+octave, and the answer that came back was about which file is better. There is weak
+evidence for the octave diagnosis in the verdict itself, because the file he prefers
+is the one carrying 16% octave doubles, so those doubles cannot be doing much
+audible harm. That is suggestive and it is not a measurement. GuitarSet still is.

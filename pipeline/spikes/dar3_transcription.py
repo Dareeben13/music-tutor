@@ -5,13 +5,16 @@ the mix, then Basic Pitch to turn that stem into notes. This runs it end to end 
 real clips and reports what came back, so we find out whether the transcription is
 good enough to teach from before anything gets built on top of it.
 
-It runs two Demucs models and two Basic Pitch settings per clip, because the
-interesting question is not "does it work" but "which of the four is worth keeping":
+It runs two Demucs models against a set of Basic Pitch settings, because the
+interesting question is not "does it work" but which combination is worth keeping:
 
   htdemucs     four stems, guitar is buried in `other` with the keys and synths
   htdemucs_6s  six stems, guitar gets its own
-  default      Basic Pitch out of the box
-  tuned        thresholds and a frequency window narrowed to a guitar's range
+  default      Basic Pitch out of the box, and what scored best by ear
+  tuned        broken, kept for the record: its note-length floor is below the
+               library default, so it adds notes instead of removing them
+  strict       every threshold at or above the default, which cuts too deep
+  balanced     between the two, and still audibly drops real notes
 
 Setup, once:
 
@@ -126,9 +129,12 @@ PARAM_SETS = {
     # clips notes arrive every 139 ms. This keeps the two tightenings that are
     # defensible and leaves the length floor at Basic Pitch's own default.
     #
-    # Which of the three is actually best is not answerable from these numbers.
-    # Picking between them needs ground truth, which is what the GuitarSet
-    # benchmark is for.
+    # Scored by ear on 2026-12-16 and it lost. Against `default` on the cleanest
+    # clip it drops 24% of the notes and the playing audibly comes apart, in
+    # exchange for 3 points off the octave-double rate. `default` is the setting
+    # the pipeline should use; the octave doubles have to come out some other way.
+    # Kept here so the GuitarSet benchmark in DAR-28 can score it against ground
+    # truth rather than leave it on one listening session. See DAR-3.
     "balanced": {
         "onset_threshold": 0.6,
         "frame_threshold": 0.4,
