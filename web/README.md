@@ -2,12 +2,14 @@
 
 React + TypeScript, built with Rsbuild and tested with Rstest.
 
+Uses pnpm 12. The exact version is pinned in `package.json` under `packageManager`; `npm install -g pnpm@12` gets you a matching one.
+
 ```sh
-npm install
-npm run dev     # http://localhost:3000
-npm test        # Rstest, happy-dom
-npm run check   # type check
-npm run build
+pnpm install
+pnpm dev        # http://localhost:3000
+pnpm test       # Rstest, happy-dom
+pnpm check      # type check
+pnpm build
 ```
 
 ## Sign-in and first run (DAR-21)
@@ -16,7 +18,7 @@ The screens live in `src/features/welcome/`. They only ever talk to the `AuthCli
 
 The mock accepts any email. The only invite code it takes is `K7Q2MX`. A link works once and lasts 15 minutes, a resend retires the previous link, and `/auth/callback?token=expired` always shows the expired screen. On Check your email, the email preview's "Sign in to Tutor" button opens the link the mock would have sent.
 
-In `npm run dev` a "Jump to a state" bar sits under each screen, like the one on the design board. It is not in production builds.
+In `pnpm dev` a "Jump to a state" bar sits under each screen, like the one on the design board. It is not in production builds.
 
 First run saves the learner's level and left-handed choice to `localStorage` under `tutor.preferences`. Read them with `readPreferences()` from `src/lib/preferences.ts`; the fretboard should mirror when `leftHanded` is true.
 
