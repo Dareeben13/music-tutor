@@ -1,0 +1,39 @@
+/* Foundations from the design handoff. Cream is the default theme; Evening
+   (dark) is designed but not wired up yet. */
+:root {
+  --bg: #faf8f4;
+  --surface: #ffffff;
+  --surface2: #f2eee8;
+  --stage: #f3eee7;
+  --text: #1f1a15;
+  --dim: #655d54;
+  --faint: #70685e;
+  --line: rgba(40, 28, 16, 0.09);
+  --line2: rgba(40, 28, 16, 0.2);
+  --track: rgba(31, 26, 21, 0.16);
+  --hand: #e9e3da;
+  --err: #a8462a;
+  --glass: rgba(255, 255, 255, 0.74);
+  --card-shadow: 0 1px 2px rgba(40, 28, 16, 0.05), 0 14px 36px -22px rgba(40, 28, 16, 0.22);
+
+  /* One colour per finger: 1 index, 2 middle, 3 ring, 4 little. */
+  --finger-1: #6e9f67;
+  --finger-2: #d19a33;
+  --finger-3: #cc6640;
+  --finger-4: #5f8db8;
+  /* The same colours when they carry words. */
+  --ink-1: #4a7744;
+  --ink-2: #8f6110;
+  --ink-3: #a8462a;
+  --ink-4: #3d6a96;
+  /* Text on a finger fill. */
+  --on-finger: #17120d;
+
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --spring: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --spring-control: 420ms;
+  --spring-sheet: 460ms;
+  --press: 120ms;
+}

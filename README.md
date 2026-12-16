@@ -54,7 +54,7 @@ are still open (DAR-25).
 CI runs these on every push:
 
 ```sh
-cd web && npm run check && npm run build
+cd web && npm run check && npm test && npm run build
 cd pipeline && ruff check . && pytest
 ```
 
