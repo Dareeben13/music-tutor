@@ -12,6 +12,8 @@
   --line2: rgba(40, 28, 16, 0.2);
   --track: rgba(31, 26, 21, 0.16);
   --hand: #e9e3da;
+  /* Waveform bars of a part that isn't lit. */
+  --wave: #e6e0d7;
   --err: #a8462a;
   --glass: rgba(255, 255, 255, 0.74);
   --card-shadow: 0 1px 2px rgba(40, 28, 16, 0.05), 0 14px 36px -22px rgba(40, 28, 16, 0.22);

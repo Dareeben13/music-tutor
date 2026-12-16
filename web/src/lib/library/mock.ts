@@ -39,6 +39,29 @@ export class MockLibraryStore implements LibraryStore {
     return this.read().find((l) => l.id === id) ?? null;
   }
 
+  /**
+   * Adds or replaces one lesson for the signed-in learner. The mock pipeline
+   * calls this as its jobs move along; a real lessons API reads jobs itself.
+   */
+  upsert(lesson: Lesson) {
+    const key = this.key();
+    if (!key) return;
+    const lessons = this.read();
+    const i = lessons.findIndex((l) => l.id === lesson.id);
+    if (i === -1) lessons.push(lesson);
+    else lessons[i] = lesson;
+    this.storage.setItem(key, JSON.stringify(lessons));
+    this.listeners.forEach((l) => l());
+  }
+
+  /** Called after every upsert, so an open Library can refresh. */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private listeners = new Set<() => void>();
+
   /** Dev only: replace the signed-in learner's lessons. */
   devReplace(lessons: Lesson[]) {
     const key = this.key();
