@@ -7,7 +7,8 @@
     "build": "rsbuild build",
     "check": "tsc --noEmit",
     "dev": "rsbuild",
-    "preview": "rsbuild preview"
+    "preview": "rsbuild preview",
+    "test": "rstest run"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -17,9 +18,13 @@
   "devDependencies": {
     "@rsbuild/core": "^2.3.10",
     "@rsbuild/plugin-react": "^2.1.1",
+    "@rstest/core": "^0.12.6",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "happy-dom": "^20.14.6",
     "typescript": "^7.0.2"
   }
 }

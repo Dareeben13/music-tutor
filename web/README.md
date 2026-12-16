@@ -1,36 +1,23 @@
-# Rsbuild project
+# Web app
 
-## Setup
+React + TypeScript, built with Rsbuild and tested with Rstest.
 
-Install the dependencies:
-
-```bash
+```sh
 npm install
-```
-
-## Get started
-
-Start the dev server, and the app will be available at [http://localhost:3000](http://localhost:3000).
-
-```bash
-npm run dev
-```
-
-Build the app for production:
-
-```bash
+npm run dev     # http://localhost:3000
+npm test        # Rstest, happy-dom
+npm run check   # type check
 npm run build
 ```
 
-Preview the production build locally:
+## Sign-in and first run (DAR-21)
 
-```bash
-npm run preview
-```
+The screens live in `src/features/welcome/`. They only ever talk to the `AuthClient` interface in `src/lib/auth/types.ts`. Today a mock backs it (`src/lib/auth/mock.ts`), so nothing is emailed and no outside service is involved. A real magic-link provider replaces the mock in `createAuthClient()` and nowhere else.
 
-## Learn more
+The mock accepts any email. The only invite code it takes is `K7Q2MX`. A link works once and lasts 15 minutes, a resend retires the previous link, and `/auth/callback?token=expired` always shows the expired screen. On Check your email, the email preview's "Sign in to Tutor" button opens the link the mock would have sent.
 
-To learn more about Rsbuild, check out the following resources:
+In `npm run dev` a "Jump to a state" bar sits under each screen, like the one on the design board. It is not in production builds.
 
-- [Rsbuild documentation](https://rsbuild.rs) - explore Rsbuild features and APIs.
-- [Rsbuild GitHub repository](https://github.com/web-infra-dev/rsbuild) - your feedback and contributions are welcome!
+First run saves the learner's level and left-handed choice to `localStorage` under `tutor.preferences`. Read them with `readPreferences()` from `src/lib/preferences.ts`; the fretboard should mirror when `leftHanded` is true.
+
+Routes: `/` sign-in, `/auth/callback` where the email link lands, `/start` first run, and `/library`, `/upload` and `/sample`, which are placeholders until their tickets land.

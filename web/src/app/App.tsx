@@ -1,0 +1,72 @@
+import { Suspense, lazy, useEffect } from 'react';
+import { CallbackScreen } from '../features/welcome/CallbackScreen';
+import { FirstRunScreen } from '../features/welcome/FirstRunScreen';
+import { SignInScreen } from '../features/welcome/SignInScreen';
+import { PlaceholderScreen } from '../features/placeholder/PlaceholderScreen';
+import { useAuth } from '../lib/auth/context';
+import { useRouter } from '../lib/router';
+import type { DevState } from './DevStateBar';
+import { resolveRoute } from './routes';
+
+export function Routes() {
+  const { session } = useAuth();
+  const { location, navigate } = useRouter();
+  const resolved = resolveRoute(location.path, session);
+  const redirect = 'redirect' in resolved ? resolved.redirect : null;
+
+  useEffect(() => {
+    if (redirect) navigate(redirect, { replace: true });
+  }, [redirect, navigate]);
+
+  if (!('screen' in resolved)) return null;
+  const dev = (location.state ?? {}) as DevState;
+  // Keyed on the navigation so a jump to the same path starts the screen fresh.
+  const key = location.key;
+
+  switch (resolved.screen) {
+    case 'sign-in':
+      return <SignInScreen key={key} initial={dev.signIn} />;
+    case 'callback':
+      return <CallbackScreen key={key} />;
+    case 'first-run':
+      return <FirstRunScreen key={key} initialStep={dev.firstRun} />;
+    case 'library':
+    case 'upload':
+    case 'sample':
+      return <PlaceholderScreen key={key} screen={resolved.screen} />;
+    case 'not-found':
+      return <PlaceholderNotFound />;
+  }
+}
+
+function PlaceholderNotFound() {
+  const { navigate } = useRouter();
+  return (
+    <main className="placeholder">
+      <div className="placeholder__card">
+        <h1 className="display display--sm">Nothing here</h1>
+        <button type="button" className="button button--primary button--xl press" onClick={() => navigate('/')}>
+          Go to the start
+        </button>
+      </div>
+    </main>
+  );
+}
+
+// Loaded only in development, so production builds leave it out entirely.
+const DevStateBar = import.meta.env.DEV
+  ? lazy(() => import('./DevStateBar').then((m) => ({ default: m.DevStateBar })))
+  : () => null;
+
+export function App({ devTools = false }: { devTools?: boolean }) {
+  return (
+    <>
+      <Routes />
+      {devTools && (
+        <Suspense fallback={null}>
+          <DevStateBar />
+        </Suspense>
+      )}
+    </>
+  );
+}
