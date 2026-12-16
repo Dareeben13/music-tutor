@@ -4,6 +4,9 @@ import { FirstRunScreen } from '../features/welcome/FirstRunScreen';
 import { SignInScreen } from '../features/welcome/SignInScreen';
 import { LibraryScreen } from '../features/library/LibraryScreen';
 import { PlaceholderScreen } from '../features/placeholder/PlaceholderScreen';
+import { PickerScreen } from '../features/picker/PickerScreen';
+import { ProcessingScreen } from '../features/processing/ProcessingScreen';
+import { UploadScreen } from '../features/upload/UploadScreen';
 import { useAuth } from '../lib/auth/context';
 import { useRouter } from '../lib/router';
 import type { DevState } from './DevStateBar';
@@ -34,10 +37,13 @@ export function Routes() {
     case 'library':
       return <LibraryScreen key={key} devState={dev.library} />;
     case 'upload':
+      return <UploadScreen key={key} devState={dev.upload} />;
+    case 'processing':
+      return <ProcessingScreen key={key} lessonId={resolved.lessonId!} />;
+    case 'parts':
+      return <PickerScreen key={key} lessonId={resolved.lessonId!} />;
     case 'sample':
     case 'lesson':
-    case 'parts':
-    case 'processing':
       return <PlaceholderScreen key={key} screen={resolved.screen} lessonId={resolved.lessonId} />;
     case 'not-found':
       return <PlaceholderNotFound />;

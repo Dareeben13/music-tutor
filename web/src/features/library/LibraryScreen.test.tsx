@@ -51,15 +51,17 @@ describe('Library screen', () => {
     renderApp('/library', signedIn());
     fireEvent.click(await screen.findByRole('link', { name: 'Pick a part of coffee_shop_cover.mp4' }));
     expect(window.location.pathname).toBe('/lessons/coffee-shop/parts');
-    expect(await screen.findByText('coffee_shop_cover.mp4')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Which part do you want to learn?' })).toBeTruthy();
+    expect(screen.getByText('coffee_shop_cover · split into 3 parts')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('link', { name: 'Back to your lessons' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Library' }));
     fireEvent.click(await screen.findByRole('link', { name: 'Continue ig_solo_screenrec' }));
     expect(window.location.pathname).toBe('/lessons/ig-solo');
 
     fireEvent.click(screen.getByRole('link', { name: 'Library' }));
     fireEvent.click(await screen.findByRole('link', { name: 'View progress of live_at_the_hall.webm' }));
     expect(window.location.pathname).toBe('/lessons/live-hall/processing');
+    expect(await screen.findByRole('heading', { name: 'Splitting your clip into parts' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('link', { name: 'Library' }));
     fireEvent.click(await screen.findByRole('link', { name: 'Replay funk_bassline.mp3' }));

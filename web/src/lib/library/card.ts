@@ -62,8 +62,8 @@ export function cardText(lesson: Lesson, now: number): CardText {
     case 'processing':
       return {
         meta: `${capitalise(`uploaded ${relativeTime(lesson.uploadedAt, now)}`)} · ${clipLength(lesson.durationSec)}`,
-        status: `${STAGE_LABEL[lesson.stage]} · ${timeLeft(lesson.etaSec)}`,
-        when: 'You can leave, we’ll keep going',
+        status: lesson.failed ? `${STAGE_LABEL[lesson.stage]} stopped` : `${STAGE_LABEL[lesson.stage]} · ${timeLeft(lesson.etaSec)}`,
+        when: lesson.failed ? 'Your clip is safe. Open it to try again' : 'You can leave, we’ll keep going',
         action: {
           kind: 'open',
           label: 'View',

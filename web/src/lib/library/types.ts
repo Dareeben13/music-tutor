@@ -39,6 +39,8 @@ export type ProcessingLesson = Base & {
   percent: number;
   /** Seconds left, as the pipeline estimates it. */
   etaSec: number;
+  /** A stage stopped and is waiting for the learner to try again. */
+  failed?: boolean;
 };
 
 /** Split, and waiting for the learner to pick a part. */
@@ -71,4 +73,6 @@ export interface LibraryStore {
   /** The signed-in learner's lessons, in no particular order. */
   list(): Promise<Lesson[]>;
   get(id: string): Promise<Lesson | null>;
+  /** Optional: calls back when lessons change, so an open Library refreshes. */
+  onChange?(listener: () => void): () => void;
 }

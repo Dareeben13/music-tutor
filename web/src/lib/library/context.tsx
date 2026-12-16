@@ -25,11 +25,15 @@ export function useLessons(): LessonsState & { retry: () => void } {
   const { session } = useAuth();
   const [state, setState] = useState<LessonsState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [version, setVersion] = useState(0);
   const email = session?.email;
+
+  // Clips still processing move along while the Library is open.
+  useEffect(() => store.onChange?.(() => setVersion((v) => v + 1)), [store]);
 
   useEffect(() => {
     let live = true;
-    setState({ status: 'loading' });
+    if (version === 0) setState({ status: 'loading' });
     store.list().then(
       (lessons) => live && setState({ status: 'ready', lessons }),
       () => live && setState({ status: 'error' }),
@@ -37,7 +41,7 @@ export function useLessons(): LessonsState & { retry: () => void } {
     return () => {
       live = false;
     };
-  }, [store, email, attempt]);
+  }, [store, email, attempt, version]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { ...state, retry };
