@@ -48,7 +48,7 @@ describe('sign-in to first run', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Continue' })));
     fireEvent.click(screen.getByRole('link', { name: 'Upload your first clip' }));
     expect(window.location.pathname).toBe('/upload');
-    expect(screen.getByRole('heading', { name: 'Drop in a clip' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'What do you want to learn next?' })).toBeTruthy();
   });
 
   test('a returning tester signs in from Welcome back and lands in the Library', async () => {

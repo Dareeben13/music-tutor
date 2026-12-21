@@ -6,17 +6,11 @@ import { levelName } from '../../lib/levels';
 import { Link } from '../../lib/router';
 import { AppHeader } from '../shell/AppHeader';
 
-// Stand-ins for screens other tickets build: upload (DAR-6), the sample
-// lesson, processing (DAR-7, DAR-12), the part picker (DAR-8) and the lesson
-// player (DAR-13). They exist so sign-in and the Library have somewhere real
-// to land and can be checked end to end.
+// Stand-ins for screens other tickets build: the sample lesson and the lesson
+// player (DAR-13). They exist so sign-in, the Library and the part picker have
+// somewhere real to land and can be checked end to end.
 
 const COPY = {
-  upload: {
-    title: 'Drop in a clip',
-    body: 'A video or song with guitar in it, 30 seconds to 5 minutes.',
-    note: 'Placeholder for Home and upload (DAR-6).',
-  },
   sample: {
     title: 'Sample song',
     body: 'A short lesson to try before you upload anything.',
@@ -26,16 +20,6 @@ const COPY = {
     title: 'Lesson',
     body: 'The phrase you left off on, on the fretboard.',
     note: 'Placeholder for the lesson player (DAR-13).',
-  },
-  parts: {
-    title: 'Which part do you want to learn?',
-    body: 'Each part the clip was split into, with a Listen button.',
-    note: 'Placeholder for the part picker (DAR-8).',
-  },
-  processing: {
-    title: 'Splitting your clip',
-    body: 'Each stage ticks off as it finishes. You can leave, we’ll keep going.',
-    note: 'Placeholder for Processing (DAR-7, DAR-12).',
   },
 } as const;
 

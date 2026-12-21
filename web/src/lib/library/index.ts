@@ -9,7 +9,7 @@ import type { LibraryStore } from './types';
  * The store the Library reads from. Only the mock exists until the lessons
  * API does; swap it here and nowhere else.
  */
-export function createLibraryStore(auth: AuthClient): LibraryStore {
+export function createLibraryStore(auth: AuthClient): MockLibraryStore {
   return new MockLibraryStore({ storage: window.localStorage, auth });
 }
 

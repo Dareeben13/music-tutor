@@ -17,6 +17,13 @@ export type ScreenState =
   | 'library-pick'
   | 'library-processing'
   | 'library-empty'
+  | 'upload'
+  | 'upload-rejected'
+  | 'uploading'
+  | 'upload-failed'
+  | `processing-${'extract' | 'separate' | 'pick' | 'transcribe' | 'arrange' | 'ready' | 'failed'}`
+  | 'picker'
+  | 'picker-quiet'
   | null;
 
 let current: ScreenState = null;
