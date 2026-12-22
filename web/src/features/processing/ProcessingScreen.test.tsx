@@ -1,6 +1,8 @@
 import { describe, expect, test } from '@rstest/core';
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { renderApp } from '../../test/renderApp';
+import { MockLibraryStore } from '../../lib/library/mock';
+import { MockPipelineClient } from '../../lib/pipeline/mock';
+import { renderApp, TEST_DURATIONS } from '../../test/renderApp';
 import { signedIn } from '../../test/signedIn';
 import { aboutText, tookText } from './processingText';
 
@@ -53,6 +55,37 @@ describe('Processing', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
     expect(await screen.findByRole('heading', { name: 'Splitting your clip into parts' })).toBeTruthy();
     expect(screen.queryByText(/Stopped at/)).toBeNull();
+  });
+
+  test('a retry the pipeline turns down says why instead of going quiet', async () => {
+    // The pipeline refuses a stage that has since finished, and one that could
+    // still be working, where running it twice would be the same bytes paid
+    // for twice. A button that re-enabled with nothing said would look broken.
+    const client = signedIn();
+    const first = renderApp('/library', client);
+    first.pipeline.devCreate({ stage: 'separate', percent: 41, failed: true }, { id: 'clip' });
+    first.unmount();
+
+    const library = new MockLibraryStore({ storage: window.localStorage, auth: client });
+    const refusing = new MockPipelineClient({
+      storage: window.localStorage,
+      auth: client,
+      library,
+      durations: TEST_DURATIONS,
+      uploadMs: () => 20,
+      autoTick: false,
+    });
+    refusing.retryStage = async () => {
+      throw new Error('This job is separating. Give it a moment.');
+    };
+    renderApp('/lessons/clip/processing', client, library, refusing);
+
+    const button = await screen.findByRole('button', { name: 'Try again' });
+    await act(async () => fireEvent.click(button));
+
+    expect(screen.getByText('This job is separating. Give it a moment.')).toBeTruthy();
+    // Still offering the way out that does not depend on the pipeline.
+    expect(screen.getByRole('link', { name: 'Upload another clip' })).toBeTruthy();
   });
 
   test('a failed clip shows on its Library card, which opens this screen', async () => {

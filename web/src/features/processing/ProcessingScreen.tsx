@@ -82,14 +82,22 @@ export function Chevron() {
 function StageRow({ job, row, stems }: { job: Job; row: Row; stems: Stem[] | undefined }) {
   const retryStage = useRetryStage();
   const [retrying, setRetrying] = useState(false);
+  const [refused, setRefused] = useState('');
   const s = stageOf(job, row);
   const detail = rowDetail(job, row, stems);
 
   const retry = async () => {
     if (row === 'upload') return;
     setRetrying(true);
+    setRefused('');
     try {
       await retryStage(job.id, row);
+    } catch (error) {
+      // The pipeline turns a retry down for reasons worth reading: this stage
+      // has since finished, or it could still be working and running it twice
+      // would be the same bytes paid for twice. A button that re-enabled with
+      // nothing said would look broken rather than careful.
+      setRefused(error instanceof Error ? error.message : 'That did not work. Try again in a moment.');
     } finally {
       setRetrying(false);
     }
@@ -127,7 +135,7 @@ function StageRow({ job, row, stems }: { job: Job; row: Row; stems: Stem[] | und
         )}
         {s.status === 'failed' && row !== 'upload' && (
           <>
-            <p className="stage__why">{FAILED_DETAIL[row]}</p>
+            <p className="stage__why">{refused || FAILED_DETAIL[row]}</p>
             <div className="stage__actions">
               <button type="button" className="button button--primary stage__button press" onClick={() => void retry()} disabled={retrying}>
                 Try again

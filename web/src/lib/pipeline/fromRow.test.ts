@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@rstest/core';
-import { failedStageOf, jobFromRow, stageSeconds, type JobRow } from './fromRow';
+import { failedStageOf, jobFromRow, stageSeconds, stallSeconds, type JobRow } from './fromRow';
 import { stageOf, type StageId } from './types';
 
 const USER_JOB = '11111111-2222-3333-4444-555555555555';
@@ -154,8 +154,9 @@ describe('progress', () => {
   test('a stage that outruns its estimate stops short of done', () => {
     // The row is the only thing that may call a stage finished. An estimate
     // that reached 100 would have the screen promising what it cannot see.
+    // Still inside the stall window: overrunning is not the same as dead.
     const r = row({ status: 'separating', audio_path: 'a.wav' });
-    const late = jobFromRow(r, { now: NOW + 600_000 });
+    const late = jobFromRow(r, { now: NOW + 200_000 });
     expect(stageOf(late, 'separate').percent).toBe(94);
     expect(stageOf(late, 'separate').status).toBe('active');
     expect(stageOf(late, 'separate').etaSec).toBe(0);
@@ -219,3 +220,66 @@ describe('reading the columns', () => {
   });
 });
 
+describe('a stage that stopped without saying so', () => {
+  // A container can be preempted, time out, or be killed by a modal serve
+  // reload. None of those run the error handling, so nothing ever writes
+  // `failed` and the row claims to be working for good.
+
+  const stuck = (overrides: Partial<JobRow> = {}) =>
+    row({ status: 'separating', audio_path: 'a.wav', ...overrides });
+
+  test('a silent stage is read as failed however the row describes itself', () => {
+    const job = jobFromRow(stuck(), { now: NOW + 600_000 });
+
+    expect(job.status).toBe('failed');
+    expect(job.failedStage).toBe('separate');
+    expect(stageOf(job, 'separate').status).toBe('failed');
+  });
+
+  test('the stage before the silence is still finished', () => {
+    const job = jobFromRow(stuck(), { now: NOW + 600_000 });
+
+    expect(stageOf(job, 'extract').status).toBe('done');
+  });
+
+  test('a job queued for a stage can go quiet too', () => {
+    // `extracted` means something should have picked this up and did not. The
+    // spawn went missing, which looks identical from here.
+    const job = jobFromRow(stuck({ status: 'extracted' }), { now: NOW + 600_000 });
+
+    expect(job.status).toBe('failed');
+    expect(job.failedStage).toBe('separate');
+  });
+
+  test('waiting on a person is not being stuck', () => {
+    // A clip can sit on the picker for a week without anything being wrong.
+    const job = jobFromRow(
+      row({ status: 'awaiting_pick', audio_path: 'a.wav', stem_paths: { guitar: stemRow('g.wav') } }),
+      { now: NOW + 7 * 24 * 3600_000 },
+    );
+
+    expect(job.status).toBe('needs-pick');
+  });
+
+  test('a finished job never goes stale', () => {
+    const job = jobFromRow(row({ status: 'transcribed' }), { now: NOW + 7 * 24 * 3600_000 });
+
+    expect(job.status).toBe('running');
+  });
+
+  test('a longer clip is given longer before it counts as dead', () => {
+    const at = NOW + 400_000;
+
+    expect(jobFromRow(stuck({ duration_sec: '20.00' }), { now: at }).status).toBe('failed');
+    expect(jobFromRow(stuck({ duration_sec: '300.00' }), { now: at }).status).toBe('failed');
+    // 400s is past both. 300s is past the short clip's patience and not the long one's.
+    expect(jobFromRow(stuck({ duration_sec: '300.00' }), { now: NOW + 300_000 }).status).toBe('running');
+  });
+
+  test('the allowance covers a cold start, not just the work', () => {
+    // A stage called dead while its image is still downloading would be
+    // retried into exactly the same wait.
+    expect(stallSeconds(0, 'separate')).toBeGreaterThanOrEqual(180);
+    expect(stallSeconds(60, 'transcribe')).toBeGreaterThan(stageSeconds(60, 'transcribe'));
+  });
+});

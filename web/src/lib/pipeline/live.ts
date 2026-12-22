@@ -21,10 +21,9 @@ import type { Job, PipelineClient, Stem, UploadOptions, WorkStage } from './type
 // twice. Only the steps that need the service key, create_job, start_job and
 // pick_stem, go through the pipeline.
 //
-// What is not here yet is the arranging stage, so a real job stops at
-// "transcribed" with its notes written and nothing yet turning them into
-// something to play along to. retryStage has no endpoint to call either, and
-// says so rather than pretending.
+// What is not here yet is the arranging stage. A real job stops at
+// "transcribed", with its notes written and nothing yet turning them into
+// something to play along to.
 
 /** A job id is a uuid. The Library's sample lessons are not, and must not be queried. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -186,11 +185,12 @@ export class LivePipelineClient implements PipelineClient {
     await this.call<{ job_id: string }>('pick_stem', { job_id: jobId, stem: stemId });
   }
 
-  async retryStage(_jobId: string, stage: WorkStage): Promise<void> {
-    // Deliberately not faked. A retry has to re-run a stage from its input,
-    // which only the pipeline can do, and a button that silently did nothing
-    // would be worse than one that says why (DAR-7).
-    throw new JobError(`Retrying the ${stage} stage needs an endpoint that does not exist yet.`);
+  async retryStage(jobId: string, stage: WorkStage): Promise<void> {
+    // The stage is sent for the pipeline to check, not to obey. It works out
+    // which stage to run from the row's outputs, and refuses if that is not
+    // this one, because a screen acting on a poll from a minute ago would
+    // otherwise re-run a stage that has since finished.
+    await this.call<{ stage: string }>('retry_job', { job_id: jobId, stage });
   }
 
   // ---- plumbing ----

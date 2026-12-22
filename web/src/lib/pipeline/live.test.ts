@@ -305,9 +305,16 @@ describe('the parts of a separated job', () => {
     await expect(client.pickStem(JOB, 'guitar')).rejects.toThrow();
   });
 
-  test('retrying a stage says it is not built rather than doing nothing', async () => {
-    // A button that silently fails is worse than one that explains itself.
-    const { client } = setup();
-    await expect(client.retryStage(JOB, 'separate')).rejects.toThrow(/does not exist yet/);
+  test('retrying a stage asks the pipeline to run it again', async () => {
+    const { client, calls } = setup();
+    await client.retryStage(JOB, 'separate');
+    expect(calls).toEqual([{ path: 'retry_job', body: { job_id: JOB, stage: 'separate' } }]);
+  });
+
+  test('a retry the pipeline refuses is an error, not a silent no-op', async () => {
+    // It refuses a stage that has since finished, and a stage that could still
+    // be working. Both have to reach the person looking at the button.
+    const { client } = setup({ apiError: new Error('This job is separating. Give it a moment.') });
+    await expect(client.retryStage(JOB, 'separate')).rejects.toThrow();
   });
 });

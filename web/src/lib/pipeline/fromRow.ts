@@ -100,6 +100,47 @@ export function stageSeconds(durationSec: number, stage: WorkStage): number {
 }
 
 /**
+ * Which stage each status is waiting on, for deciding a job has stopped without
+ * saying so. Mirrors WATCHED in pipeline/musictutor/recovery.py, which is what
+ * actually accepts or refuses the retry this produces a button for. The two
+ * have to agree, or the screen offers one that is always turned down.
+ *
+ * A status that is not here is one where nothing is supposed to be running.
+ * `awaiting_pick` waits on a person and can sit for a week without being stuck.
+ */
+const WATCHED: Partial<Record<RowStatus, WorkStage>> = {
+  uploaded: 'extract',
+  extracting: 'extract',
+  extracted: 'separate',
+  separating: 'separate',
+  transcribing: 'transcribe',
+  arranging: 'arrange',
+};
+
+/** How far past its estimate a stage runs before it is presumed dead. */
+const OVERRUN = 3;
+
+/**
+ * Added on top, flat, because none of the estimates include waiting for a
+ * container. A cold start that has to pull the GPU image is minutes, and a
+ * stage called dead while its image is still downloading would be retried into
+ * the same wait.
+ */
+const COLD_START_SEC = 180;
+
+/**
+ * Seconds of silence before a stage is presumed to have died.
+ *
+ * A stage runs on a machine that can be preempted, time out, or be killed by a
+ * `modal serve` reload. None of those run the error handling, so the row keeps
+ * saying `separating` and no bar ever moves again. Past this, the screen stops
+ * promising progress and offers the retry instead.
+ */
+export function stallSeconds(durationSec: number, stage: WorkStage): number {
+  return stageSeconds(durationSec, stage) * OVERRUN + COLD_START_SEC;
+}
+
+/**
  * The furthest an estimated bar will fill. A stage is done when the row says so
  * and not a moment before, so the gap between here and 100 is where a slow
  * stage waits without the screen having promised anything.
@@ -146,8 +187,20 @@ export type FromRowOptions = {
 };
 
 export function jobFromRow(row: JobRow, { now = Date.now(), durationHint }: FromRowOptions = {}): Job {
-  const status: RowStatus = isRowStatus(row.status) ? row.status : 'failed';
+  const rowStatus: RowStatus = isRowStatus(row.status) ? row.status : 'failed';
   const durationSec = Math.round(num(row.duration_sec) || durationHint || 0);
+
+  // updated_at moved when the row entered this status, so it is when the stage
+  // now running started. The trigger in migration 0005 is what keeps that true.
+  const elapsedSec = Math.max(0, (now - Date.parse(row.updated_at)) / 1000);
+
+  // A job whose stage has gone quiet for longer than that stage can take is
+  // read as failed, whatever the row says. Nothing is coming to write `failed`
+  // on it: the container that would have is the thing that died.
+  const watching = WATCHED[rowStatus];
+  const stalled = watching !== undefined && elapsedSec > stallSeconds(durationSec, watching);
+  const status: RowStatus = stalled ? 'failed' : rowStatus;
+
   const failedStage = status === 'failed' ? failedStageOf(row) : undefined;
 
   // A failed job is drawn as the stage before the failure having finished, and
@@ -156,10 +209,6 @@ export function jobFromRow(row: JobRow, { now = Date.now(), durationHint }: From
   const { doneThrough, active } =
     status === 'failed' ? { doneThrough: failedIndex - 1, active: null } : POSITION[status];
   const activeIndex = active ? STAGES.indexOf(active) : -1;
-
-  // updated_at moved when the row entered this status, so it is when the stage
-  // now running started. The trigger in migration 0005 is what keeps that true.
-  const elapsedSec = Math.max(0, (now - Date.parse(row.updated_at)) / 1000);
 
   const stages: StageState[] = STAGES.map((id, i) => {
     if (i === failedIndex) {

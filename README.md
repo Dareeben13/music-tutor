@@ -33,12 +33,13 @@ real pipeline instead of the mock. It is a new URL each run, so it goes back in
 the file each time; `modal deploy` is the version that keeps its name.
 
 All the endpoints sit under that one URL as paths, `/health`, `/create_job`,
-`/start_job` and `/pick_stem`. There is no endpoint for the stages in between:
+`/start_job`, `/pick_stem` and `/retry_job`. There is no endpoint for the
+stages in between:
 each one starts the next. The browser is only involved where a person is, which
-is twice, once to put a file somewhere and once to choose a part out of it. They
-are a single FastAPI app (`musictutor/api.py`) rather than one Modal function
-each, because a function each means a hostname each, and the browser needs CORS
-configured anyway.
+is twice, once to put a file somewhere and once to choose a part out of it.
+They are a single FastAPI app (`musictutor/api.py`) rather than
+one Modal function each, because a function each means a hostname each, and the
+browser needs CORS configured anyway.
 
 Secrets live in Modal, not in files: `modal secret create supabase SUPABASE_URL=... SUPABASE_SERVICE_KEY=... WEB_ORIGINS=...` and the same pattern for `anthropic`. The Supabase service key is labelled "Secret key" in the dashboard and starts with `sb_secret_`. `WEB_ORIGINS` is the comma-separated list of origins the browser may call from, and it can be left out until the web app is hosted: unset, it allows the dev server on `localhost:3000`.
 
@@ -118,6 +119,28 @@ One limit lives outside the repository: the global file size limit under
 Storage settings in the Supabase dashboard. It is the only one that can
 actually stop an upload, and it has to be at least `MAX_UPLOAD_BYTES`
 (`web/src/lib/upload/validateClip.ts`). A free project caps it at 50 MB.
+
+## When a stage stops without saying so
+
+A stage that raises writes `failed` and a reason. A stage whose container is
+killed writes nothing: Modal preempts it, the timeout fires, or `modal serve`
+reloads on a file change, and the process is gone before any handler runs. The
+row keeps saying `separating` forever.
+
+So a stage that has not written to its row in several times as long as it has
+ever taken is presumed dead, and `POST /retry_job` runs it again. Which stage
+that is comes from the outputs the row has, never from its status: a status is
+what some container last managed to write, the outputs are what happened.
+
+A retry is refused while the stage could still legitimately be working, because
+two containers on one stage is the same bytes paid for twice. The threshold is
+in `pipeline/musictutor/recovery.py` and mirrored in `fromRow.ts`, which is what
+decides when the screen stops promising progress. The two have to agree, or the
+screen offers a button that is always turned down.
+
+The honest version of this is storing Modal's call id on the row and cancelling
+it before a retry, instead of guessing from a clock. That is a bigger change and
+is not done.
 
 The web app reads that row directly, on a poll, and works out the stage bars
 from `status` and `updated_at` (`web/src/lib/pipeline/fromRow.ts`). The bars

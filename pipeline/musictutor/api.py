@@ -22,6 +22,7 @@ import logging
 import os
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -29,7 +30,7 @@ from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from musictutor import media, storage
+from musictutor import media, recovery, storage
 from musictutor.auth import CurrentUser
 from musictutor.supa import MAX_DOWNLOAD_BYTES, Supabase
 
@@ -70,6 +71,15 @@ class StartJobRequest(BaseModel):
     job_id: str = Field(min_length=1, max_length=64)
 
 
+class RetryJobRequest(BaseModel):
+    job_id: str = Field(min_length=1, max_length=64)
+    # Optional, and checked rather than obeyed. The browser says which stage it
+    # thinks stopped; if the row disagrees, the row wins and the request is
+    # refused, because a screen acting on a poll from a minute ago is exactly
+    # the thing that would re-run a stage that has since finished.
+    stage: str | None = Field(default=None, max_length=32)
+
+
 class PickStemRequest(BaseModel):
     job_id: str = Field(min_length=1, max_length=64)
     # Checked against the stems this job produced, not against a list of names,
@@ -77,9 +87,30 @@ class PickStemRequest(BaseModel):
     stem: str = Field(min_length=1, max_length=64)
 
 
+def silent_seconds(job: dict, now: datetime | None = None) -> float:
+    """How long since anything wrote to this row.
+
+    A row whose `updated_at` cannot be read counts as silent forever. That is
+    the safe way round: the worst a wrong "stalled" does is spend one container
+    re-running a stage that writes the same bytes to the same place, where a
+    wrong "still working" leaves a job nobody can ever restart, which is the
+    whole complaint this endpoint exists to answer.
+    """
+    stamp = job.get("updated_at")
+    try:
+        written = datetime.fromisoformat(str(stamp))
+    except (TypeError, ValueError):
+        logger.warning("job %s has an unreadable updated_at: %r", job.get("id"), stamp)
+        return float("inf")
+    if written.tzinfo is None:
+        written = written.replace(tzinfo=UTC)
+    return ((now or datetime.now(UTC)) - written).total_seconds()
+
+
 def build_api(
     *,
     start_extraction: Callable[[str], Any],
+    start_separation: Callable[[str], Any],
     start_transcription: Callable[[str], Any],
     supabase: Callable[[], Supabase] = Supabase.from_env,
 ) -> FastAPI:
@@ -89,9 +120,11 @@ def build_api(
     Modal app they are the functions' `.spawn`; in a test they are whatever the
     test wants to watch being called.
 
-    The API starts both stages it can: extraction after an upload, and
-    transcription after a pick. Separation starts itself when extraction
-    finishes, so it needs no handle here.
+    In the ordinary run of things the API starts two of the three: extraction
+    after an upload, transcription after a pick, and separation starts itself
+    when extraction finishes. Separation is here because `/retry_job` can start
+    any stage, being the one endpoint that exists for when the ordinary run of
+    things did not happen.
     """
     api = FastAPI(title="Music Tutor API", docs_url="/docs")
     api.add_middleware(
@@ -263,5 +296,110 @@ def build_api(
             client.close()
 
         return {"job_id": body.job_id, "status": "transcribing", "picked_stem": body.stem}
+
+    starters = {
+        "extract": start_extraction,
+        "separate": start_separation,
+        "transcribe": start_transcription,
+    }
+
+    @api.post("/retry_job")
+    def retry_job(body: RetryJobRequest, user: CurrentUser) -> dict:
+        """Run a job's next stage again, whether it failed or just stopped.
+
+        Two different jobs end up here. One wrote `failed` and a reason on its
+        way down. The other is still claiming to be working, because its
+        container was killed before any handler could run and the row has been
+        saying `separating` ever since. The second is the reason this exists:
+        the first at least tells a learner what happened.
+
+        Which stage runs is read off the row's outputs, never off the status or
+        off what the browser asked for. A status is what some container last
+        managed to write; the outputs are what actually happened.
+        """
+        if not storage.is_id(body.job_id):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="No such job."
+            )
+
+        client = supabase()
+        try:
+            job = client.get_job(body.job_id)
+            if job is None or job.get("user_id") != user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="No such job."
+                )
+
+            current = job.get("status") or ""
+            if current != "failed":
+                # Not failed, so it is either working or waiting. Working is
+                # refused until the stage has been silent long enough to be
+                # presumed dead, because two containers on one stage is money
+                # spent twice for the same bytes.
+                stalled = recovery.stalled_for(
+                    job, silent_seconds=silent_seconds(job)
+                )
+                if stalled is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"This job is {current}. Give it a moment.",
+                    )
+                logger.warning(
+                    "job %s has been %s with nothing writing to it; restarting %s",
+                    body.job_id,
+                    current,
+                    stalled,
+                )
+
+            stage = recovery.next_stage(job)
+            if stage is None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This clip is split and waiting for you to pick a part.",
+                )
+            if stage not in starters:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"There is no {stage} stage to run yet.",
+                )
+            if body.stage is not None and body.stage != stage:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"This job needs {stage} run again, not {body.stage}.",
+                )
+
+            source = recovery.input_path(job, stage)
+            if not storage.owned_by(source, user.id):
+                logger.error(
+                    "job %s would re-run %s against %r, which is not the owner's",
+                    body.job_id,
+                    stage,
+                    source,
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This job cannot be run again.",
+                )
+            if not client.exists(source):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="The file this step reads is no longer there.",
+                )
+
+            # The status goes back to whatever the stage claims a job from, and
+            # the old reason goes with it. Leaving `error` behind would put a
+            # message from the last attempt on a screen watching this one.
+            client.update_job(
+                body.job_id, status=recovery.CLAIM_STATUS[stage], error=None
+            )
+            starters[stage](body.job_id)
+        finally:
+            client.close()
+
+        return {
+            "job_id": body.job_id,
+            "status": recovery.CLAIM_STATUS[stage],
+            "stage": stage,
+        }
 
     return api

@@ -62,22 +62,25 @@ class Harness:
     client: TestClient
     supabase: FakeSupabase
     started: list[str]
+    separated: list[str]
     transcribed: list[str]
 
 
 def harness(**supabase_kwargs: Any) -> Harness:
     supabase = FakeSupabase(**supabase_kwargs)
     started: list[str] = []
+    separated: list[str] = []
     transcribed: list[str] = []
     api = build_api(
         start_extraction=started.append,
+        start_separation=separated.append,
         start_transcription=transcribed.append,
         supabase=lambda: supabase,
     )
     api.dependency_overrides[require_user] = lambda: AuthedUser(
         id=USER, role="authenticated"
     )
-    return Harness(TestClient(api), supabase, started, transcribed)
+    return Harness(TestClient(api), supabase, started, separated, transcribed)
 
 
 def ago(seconds: float) -> str:
@@ -120,6 +123,7 @@ def test_health_needs_no_token():
     """The one endpoint a browser or a monitor can hit cold."""
     api = build_api(
         start_extraction=lambda _: None,
+        start_separation=lambda _: None,
         start_transcription=lambda _: None,
     )
     assert TestClient(api).get("/health").json() == {"status": "ok", "app": "music-tutor"}
@@ -128,6 +132,7 @@ def test_health_needs_no_token():
 def test_health_says_nothing_about_the_project():
     api = build_api(
         start_extraction=lambda _: None,
+        start_separation=lambda _: None,
         start_transcription=lambda _: None,
     )
     body = TestClient(api).get("/health").text
@@ -352,10 +357,11 @@ def test_health_stays_open_and_the_rest_does_not():
     """Anything that spends money or touches a row wants a token first."""
     api = build_api(
         start_extraction=lambda _: None,
+        start_separation=lambda _: None,
         start_transcription=lambda _: None,
     )
     protected = routes_depending_on_require_user(api)
-    assert protected == {"/create_job", "/start_job", "/pick_stem"}
+    assert protected == {"/create_job", "/start_job", "/pick_stem", "/retry_job"}
     assert "/health" not in protected
 
 
@@ -450,3 +456,144 @@ def test_pick_stem_closes_its_client_even_when_it_refuses():
     pick(h.client)
 
     assert h.supabase.closed == 1
+
+
+# ---- retry_job ----
+
+
+def retry(client, job: str = JOB, stage: str | None = None):
+    body: dict[str, Any] = {"job_id": job}
+    if stage is not None:
+        body["stage"] = stage
+    return client.post("/retry_job", json=body)
+
+
+def test_retry_restarts_the_stage_the_outputs_point_at():
+    """Audio but no stems means the split is what did not finish."""
+    h = harness(job=picked_job(status="failed", stem_paths=None, error="Something went wrong."))
+
+    response = retry(h.client)
+
+    assert response.status_code == 200
+    assert response.json() == {"job_id": JOB, "status": "extracted", "stage": "separate"}
+    # The old reason goes with the status. Leaving it would put a message from
+    # the last attempt on a screen watching this one.
+    assert h.supabase.updates == [(JOB, {"status": "extracted", "error": None})]
+    assert h.separated == [JOB]
+
+
+def test_retry_unsticks_a_job_that_never_admitted_it_stopped():
+    """The case this endpoint exists for: a killed container writes nothing."""
+    h = harness(job=picked_job(status="separating", stem_paths=None, updated_at=ago(600)))
+
+    response = retry(h.client)
+
+    assert response.status_code == 200
+    assert h.separated == [JOB]
+
+
+def test_retry_will_not_race_a_stage_that_could_still_be_working():
+    """Two containers on one stage is the same bytes paid for twice."""
+    h = harness(job=picked_job(status="separating", stem_paths=None, updated_at=ago(5)))
+
+    response = retry(h.client)
+
+    assert response.status_code == 409
+    assert "moment" in response.json()["detail"]
+    assert h.separated == []
+    assert h.supabase.updates == []
+
+
+def test_retry_waits_longer_for_a_longer_clip():
+    """Patience scales with the clip, because so does the work."""
+    h = harness(job=picked_job(status="separating", stem_paths=None,
+                               duration_sec="300.00", updated_at=ago(300)))
+
+    assert retry(h.client).status_code == 409
+
+
+def test_retry_of_a_split_clip_asks_for_a_pick_instead():
+    """No retry chooses a part. Only a person does."""
+    h = harness(job=picked_job())
+
+    response = retry(h.client)
+
+    assert response.status_code == 409
+    assert "pick" in response.json()["detail"]
+    assert h.separated == [] and h.transcribed == []
+
+
+def test_retry_refuses_a_stage_that_is_not_built_yet():
+    h = harness(job=picked_job(status="failed", picked_stem="guitar",
+                               transcription={"note_count": 10}))
+
+    response = retry(h.client)
+
+    assert response.status_code == 409
+    assert "arrange" in response.json()["detail"]
+
+
+def test_retry_refuses_the_browser_s_idea_when_the_row_disagrees():
+    """A screen acting on a poll from a minute ago must not re-run a finished stage."""
+    h = harness(job=picked_job(status="failed", stem_paths=None))
+
+    response = retry(h.client, stage="extract")
+
+    assert response.status_code == 409
+    assert h.separated == []
+
+
+def test_retry_agrees_when_the_browser_is_right():
+    h = harness(job=picked_job(status="failed", stem_paths=None))
+
+    assert retry(h.client, stage="separate").status_code == 200
+
+
+def test_retry_will_not_run_a_stage_whose_input_is_gone():
+    h = harness(job=picked_job(status="failed", stem_paths=None), present=False)
+
+    response = retry(h.client)
+
+    assert response.status_code == 409
+    assert "no longer there" in response.json()["detail"]
+    assert h.separated == []
+
+
+def test_retry_refuses_a_row_aimed_at_another_folder():
+    h = harness(job=picked_job(status="failed", stem_paths=None,
+                               audio_path=storage.audio_path(OTHER, JOB)))
+
+    response = retry(h.client)
+
+    assert response.status_code == 409
+    assert h.separated == []
+
+
+def test_retry_will_not_touch_someone_else_s_job():
+    h = harness(job=picked_job(status="failed", user_id=OTHER))
+
+    response = retry(h.client)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "No such job."
+
+
+def test_retry_rejects_an_id_that_is_not_an_id():
+    h = harness(job=picked_job(status="failed"))
+
+    assert retry(h.client, job="../../etc/passwd").status_code == 404
+
+
+def test_retry_closes_its_client_even_when_it_refuses():
+    h = harness(job=picked_job())
+
+    retry(h.client)
+
+    assert h.supabase.closed == 1
+
+
+def test_a_row_with_an_unreadable_timestamp_can_still_be_restarted():
+    """Otherwise a row nobody can parse is a job nobody can ever restart."""
+    h = harness(job=picked_job(status="separating", stem_paths=None, updated_at="not a time"))
+
+    assert retry(h.client).status_code == 200

@@ -136,6 +136,7 @@ def api():
 
     return build_api(
         start_extraction=extract_audio.spawn,
+        start_separation=separate_stems.spawn,
         start_transcription=transcribe_stem.spawn,
     )
 
