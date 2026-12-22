@@ -70,17 +70,28 @@ class StartJobRequest(BaseModel):
     job_id: str = Field(min_length=1, max_length=64)
 
 
+class PickStemRequest(BaseModel):
+    job_id: str = Field(min_length=1, max_length=64)
+    # Checked against the stems this job produced, not against a list of names,
+    # so the length here is a bound on nonsense rather than a validation.
+    stem: str = Field(min_length=1, max_length=64)
+
+
 def build_api(
     *,
     start_extraction: Callable[[str], Any],
+    start_transcription: Callable[[str], Any],
     supabase: Callable[[], Supabase] = Supabase.from_env,
 ) -> FastAPI:
-    """The API, with the Modal-only piece passed in.
+    """The API, with the Modal-only pieces passed in.
 
-    `start_extraction` starts the extract stage and returns without waiting. In
-    the Modal app it is `extract_audio.spawn`; in a test it is whatever the test
-    wants to watch being called. Every stage after extraction is started by the
-    one before it, so this is the only handoff the API makes.
+    Each `start_` argument starts a stage and returns without waiting. In the
+    Modal app they are the functions' `.spawn`; in a test they are whatever the
+    test wants to watch being called.
+
+    The API starts both stages it can: extraction after an upload, and
+    transcription after a pick. Separation starts itself when extraction
+    finishes, so it needs no handle here.
     """
     api = FastAPI(title="Music Tutor API", docs_url="/docs")
     api.add_middleware(
@@ -202,5 +213,55 @@ def build_api(
             client.close()
 
         return {"job_id": body.job_id, "status": "extracting"}
+
+    @api.post("/pick_stem")
+    def pick_stem(body: PickStemRequest, user: CurrentUser) -> dict:
+        """Record the part the learner wants to learn, and start reading it.
+
+        The browser used to write `picked_stem` itself, which is why migration
+        0007 granted it that one column. It does not any more: writing the
+        choice and acting on it are the same decision, and splitting them left
+        a row saying a part had been picked with nothing on its way to read it.
+        """
+        if not storage.is_id(body.job_id):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="No such job."
+            )
+
+        client = supabase()
+        try:
+            job = client.get_job(body.job_id)
+            if job is None or job.get("user_id") != user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="No such job."
+                )
+
+            # A second pick is refused rather than honoured. Transcription of
+            # the first one is already running or done, and the honest answer
+            # to "learn this part instead" is a new job, not a row quietly
+            # changing its mind underneath a lesson being built from it.
+            if job.get("status") != "awaiting_pick":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"This job is {job.get('status')}, so there is nothing to pick.",
+                )
+
+            stems = job.get("stem_paths") or {}
+            if body.stem not in stems:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="This clip has no such part.",
+                )
+
+            # Written before the spawn, and both in one update. The screen stops
+            # asking for a pick as soon as this returns, rather than whenever a
+            # container gets around to starting, which on a cold image is most
+            # of a minute.
+            client.update_job(body.job_id, picked_stem=body.stem, status="transcribing")
+            start_transcription(body.job_id)
+        finally:
+            client.close()
+
+        return {"job_id": body.job_id, "status": "transcribing", "picked_stem": body.stem}
 
     return api

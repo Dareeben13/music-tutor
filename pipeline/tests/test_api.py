@@ -7,6 +7,7 @@ they hand the browser back.
 """
 
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -61,16 +62,45 @@ class Harness:
     client: TestClient
     supabase: FakeSupabase
     started: list[str]
+    transcribed: list[str]
 
 
 def harness(**supabase_kwargs: Any) -> Harness:
     supabase = FakeSupabase(**supabase_kwargs)
     started: list[str] = []
-    api = build_api(start_extraction=started.append, supabase=lambda: supabase)
+    transcribed: list[str] = []
+    api = build_api(
+        start_extraction=started.append,
+        start_transcription=transcribed.append,
+        supabase=lambda: supabase,
+    )
     api.dependency_overrides[require_user] = lambda: AuthedUser(
         id=USER, role="authenticated"
     )
-    return Harness(TestClient(api), supabase, started)
+    return Harness(TestClient(api), supabase, started, transcribed)
+
+
+def ago(seconds: float) -> str:
+    """An updated_at that many seconds in the past, as PostgREST writes them."""
+    return (datetime.now(UTC) - timedelta(seconds=seconds)).isoformat()
+
+
+def picked_job(**overrides: Any) -> dict:
+    """A job that has been split and is waiting for someone to choose a part."""
+    job = {
+        "id": JOB,
+        "user_id": USER,
+        "updated_at": ago(2),
+        "duration_sec": "31.00",
+        "audio_path": storage.audio_path(USER, JOB),
+        "status": "awaiting_pick",
+        "source_path": storage.source_path(USER, JOB, ".mp4"),
+        "stem_paths": {
+            "guitar": {"path": storage.stem_path(USER, JOB, "guitar"), "rms_db": -14.0},
+            "drums": {"path": storage.stem_path(USER, JOB, "drums"), "rms_db": -9.0},
+        },
+    }
+    return {**job, **overrides}
 
 
 def uploaded_job(**overrides: Any) -> dict:
@@ -88,12 +118,18 @@ def uploaded_job(**overrides: Any) -> dict:
 
 def test_health_needs_no_token():
     """The one endpoint a browser or a monitor can hit cold."""
-    api = build_api(start_extraction=lambda _: None)
+    api = build_api(
+        start_extraction=lambda _: None,
+        start_transcription=lambda _: None,
+    )
     assert TestClient(api).get("/health").json() == {"status": "ok", "app": "music-tutor"}
 
 
 def test_health_says_nothing_about_the_project():
-    api = build_api(start_extraction=lambda _: None)
+    api = build_api(
+        start_extraction=lambda _: None,
+        start_transcription=lambda _: None,
+    )
     body = TestClient(api).get("/health").text
     assert "supabase" not in body.lower()
 
@@ -314,7 +350,103 @@ def routes_depending_on_require_user(api) -> set[str]:
 
 def test_health_stays_open_and_the_rest_does_not():
     """Anything that spends money or touches a row wants a token first."""
-    api = build_api(start_extraction=lambda _: None)
+    api = build_api(
+        start_extraction=lambda _: None,
+        start_transcription=lambda _: None,
+    )
     protected = routes_depending_on_require_user(api)
-    assert protected == {"/create_job", "/start_job"}
+    assert protected == {"/create_job", "/start_job", "/pick_stem"}
     assert "/health" not in protected
+
+
+# ---- pick_stem ----
+
+
+def pick(client, stem: str = "guitar", job: str = JOB):
+    return client.post("/pick_stem", json={"job_id": job, "stem": stem})
+
+
+def test_pick_stem_records_the_choice_and_starts_transcription():
+    h = harness(job=picked_job())
+
+    response = pick(h.client)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "job_id": JOB,
+        "status": "transcribing",
+        "picked_stem": "guitar",
+    }
+    # Both in one write. A row that said a part was picked but not that anything
+    # was reading it is what this endpoint exists to stop happening.
+    assert h.supabase.updates == [(JOB, {"picked_stem": "guitar", "status": "transcribing"})]
+    assert h.transcribed == [JOB]
+
+
+def test_pick_stem_writes_the_row_before_it_spawns():
+    """A spawn that lands first finds a row still saying awaiting_pick, and quits."""
+    h = harness(job=picked_job())
+
+    pick(h.client)
+
+    assert h.supabase.updates and h.transcribed
+
+
+def test_pick_stem_refuses_a_part_this_clip_does_not_have():
+    h = harness(job=picked_job())
+
+    response = pick(h.client, stem="bagpipes")
+
+    assert response.status_code == 404
+    assert h.supabase.updates == []
+    assert h.transcribed == []
+
+
+def test_pick_stem_will_not_touch_someone_else_s_job():
+    h = harness(job=picked_job(user_id=OTHER))
+
+    response = pick(h.client)
+
+    # The same answer a missing job gets, so this cannot be used to ask which
+    # job ids exist.
+    assert response.status_code == 404
+    assert response.json()["detail"] == "No such job."
+    assert h.transcribed == []
+
+
+def test_pick_stem_says_the_same_thing_for_a_job_that_does_not_exist():
+    h = harness(job=None)
+
+    response = pick(h.client)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "No such job."
+
+
+def test_pick_stem_rejects_an_id_that_is_not_an_id():
+    h = harness(job=picked_job())
+
+    response = pick(h.client, job="../../etc/passwd")
+
+    assert response.status_code == 404
+    assert h.supabase.updates == []
+
+
+@pytest.mark.parametrize("status", ["separating", "transcribing", "transcribed", "ready", "failed"])
+def test_pick_stem_refuses_a_job_that_is_past_picking(status):
+    """A second pick would change the part under a lesson already being built."""
+    h = harness(job=picked_job(status=status))
+
+    response = pick(h.client)
+
+    assert response.status_code == 409
+    assert h.supabase.updates == []
+    assert h.transcribed == []
+
+
+def test_pick_stem_closes_its_client_even_when_it_refuses():
+    h = harness(job=picked_job(status="ready"))
+
+    pick(h.client)
+
+    assert h.supabase.closed == 1

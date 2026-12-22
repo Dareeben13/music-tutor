@@ -17,6 +17,7 @@ export const ROW_STATUSES = [
   'separating',
   'awaiting_pick',
   'transcribing',
+  'transcribed',
   'arranging',
   'ready',
   'failed',
@@ -64,6 +65,9 @@ const POSITION: Record<Exclude<RowStatus, 'failed'>, { doneThrough: number; acti
   separating: { doneThrough: 1, active: 'separate' },
   awaiting_pick: { doneThrough: 2, active: 'pick' },
   transcribing: { doneThrough: 3, active: 'transcribe' },
+  // Has its notes, waiting for an arranger that does not exist yet (DAR-10).
+  // Like `extracted`, it is waiting rather than working, so no bar moves.
+  transcribed: { doneThrough: 4, active: null },
   arranging: { doneThrough: 4, active: 'arrange' },
   ready: { doneThrough: 5, active: null },
 };

@@ -80,6 +80,21 @@ def stem_path(user_id: str, job_id: str, stem: str) -> str:
     return f"{job_prefix(user_id, job_id)}/stems/{stem}.wav"
 
 
+def notes_path(user_id: str, job_id: str) -> str:
+    """The transcription itself, which is the canonical one (DAR-9)."""
+    return f"{job_prefix(user_id, job_id)}/notes.json"
+
+
+def midi_path(user_id: str, job_id: str) -> str:
+    """The same notes as a MIDI file, for players and editors to open.
+
+    Written beside the JSON rather than instead of it. Nothing in the pipeline
+    reads it back: MIDI has nowhere to put a per-note confidence, which is the
+    one thing the correction screen and the tutor both need.
+    """
+    return f"{job_prefix(user_id, job_id)}/notes.mid"
+
+
 def owned_by(path: str, user_id: str) -> bool:
     """True if `path` sits in `user_id`'s folder.
 

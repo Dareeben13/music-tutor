@@ -291,10 +291,18 @@ describe('the parts of a separated job', () => {
     await expect(client.stemAudioUrl(JOB, 'guitar')).rejects.toThrow(/No audio/);
   });
 
-  test('picking a part records the choice', async () => {
-    const { client, updates } = setup();
+  test('picking a part goes through the pipeline, not into the row', async () => {
+    // Writing picked_stem from here left a job that said a part had been
+    // chosen with nothing reading it. Migration 0009 took the grant away.
+    const { client, calls, updates } = setup();
     await client.pickStem(JOB, 'guitar');
-    expect(updates).toEqual([{ picked_stem: 'guitar' }]);
+    expect(calls).toEqual([{ path: 'pick_stem', body: { job_id: JOB, stem: 'guitar' } }]);
+    expect(updates).toEqual([]);
+  });
+
+  test('a pick the pipeline refuses is an error, not a silent no-op', async () => {
+    const { client } = setup({ apiError: new Error('This job is ready, so there is nothing to pick.') });
+    await expect(client.pickStem(JOB, 'guitar')).rejects.toThrow();
   });
 
   test('retrying a stage says it is not built rather than doing nothing', async () => {

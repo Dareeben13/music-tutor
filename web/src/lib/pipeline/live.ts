@@ -18,13 +18,13 @@ import type { Job, PipelineClient, Stem, UploadOptions, WorkStage } from './type
 // from Postgres, because RLS already scopes it to its owner and an endpoint in
 // front of a select would add a hop and nothing else. The file goes straight to
 // storage, because routing it through Modal would mean paying for the bytes
-// twice. Only the two steps that need the service key, create_job and start_job,
-// go through the pipeline.
+// twice. Only the steps that need the service key, create_job, start_job and
+// pick_stem, go through the pipeline.
 //
-// What is not here yet is everything after the pick. DAR-9 transcribes the
-// chosen part, so a real job stops at "awaiting_pick": pickStem records the
-// choice but nothing acts on it, and retryStage has no endpoint to call. Those
-// methods say so rather than pretending.
+// What is not here yet is the arranging stage, so a real job stops at
+// "transcribed" with its notes written and nothing yet turning them into
+// something to play along to. retryStage has no endpoint to call either, and
+// says so rather than pretending.
 
 /** A job id is a uuid. The Library's sample lessons are not, and must not be queried. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -178,11 +178,12 @@ export class LivePipelineClient implements PipelineClient {
   }
 
   async pickStem(jobId: string, stemId: string): Promise<void> {
-    // picked_stem is the one column a learner may write (migration 0007). What
-    // it cannot do is move the row on to transcribing, which needs the service
-    // key, so this records the choice and DAR-8's endpoint will act on it.
-    const { error } = await this.supabase.from('jobs').update({ picked_stem: stemId }).eq('id', jobId);
-    if (error) throw new JobError(error.message);
+    // Through the pipeline rather than straight into the row. Recording the
+    // choice and starting the stage that reads it are one decision, and only
+    // the service key can do the second half, so a browser writing picked_stem
+    // on its own left a job that said a part had been picked and then sat
+    // there. Migration 0009 took the column's grant away to match.
+    await this.call<{ job_id: string }>('pick_stem', { job_id: jobId, stem: stemId });
   }
 
   async retryStage(_jobId: string, stage: WorkStage): Promise<void> {

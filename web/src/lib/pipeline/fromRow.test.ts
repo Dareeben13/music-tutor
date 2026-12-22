@@ -62,6 +62,33 @@ describe('jobFromRow', () => {
     expect(stageOf(job, 'pick').etaSec).toBeUndefined();
   });
 
+  test('a job being transcribed is working on the picked part', () => {
+    expect(statuses(row({ status: 'transcribing', picked_stem: 'guitar' }))).toEqual({
+      upload: 'done',
+      extract: 'done',
+      separate: 'done',
+      pick: 'done',
+      transcribe: 'active',
+      arrange: 'waiting',
+    });
+  });
+
+  test('a job with its notes is waiting, not working', () => {
+    // There is no arranger yet, so this is where a real job stops. A bar that
+    // crept along would be claiming a stage is running when none is.
+    const job = jobFromRow(row({ status: 'transcribed' }), { now: NOW });
+
+    expect(statuses(row({ status: 'transcribed' }))).toEqual({
+      upload: 'done',
+      extract: 'done',
+      separate: 'done',
+      pick: 'done',
+      transcribe: 'done',
+      arrange: 'waiting',
+    });
+    expect(job.status).toBe('running');
+  });
+
   test('a finished job has every stage behind it', () => {
     const job = jobFromRow(row({ status: 'ready', picked_stem: 'guitar' }), { now: NOW });
     expect(job.status).toBe('ready');
@@ -191,3 +218,4 @@ describe('reading the columns', () => {
     expect(jobFromRow(row(), { now: NOW }).createdAt).toBe('2026-12-22T11:59:00.000Z');
   });
 });
+

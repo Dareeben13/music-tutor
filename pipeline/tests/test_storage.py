@@ -65,6 +65,8 @@ class TestPaths:
             storage.source_path(USER, JOB, ".mp4"),
             storage.audio_path(USER, JOB),
             storage.stem_path(USER, JOB, "guitar"),
+            storage.notes_path(USER, JOB),
+            storage.midi_path(USER, JOB),
         ):
             assert path.startswith(f"{USER}/")
 
@@ -78,6 +80,20 @@ class TestPaths:
 
     def test_audio_is_always_wav(self):
         assert storage.audio_path(USER, JOB).endswith("/audio.wav")
+
+    def test_a_transcription_is_two_files_with_one_name(self):
+        """The JSON is the canonical one; the MIDI is beside it for players."""
+        assert storage.notes_path(USER, JOB).endswith("/notes.json")
+        assert storage.midi_path(USER, JOB).endswith("/notes.mid")
+
+    def test_a_transcription_cannot_land_on_the_audio_or_a_stem(self):
+        paths = {
+            storage.audio_path(USER, JOB),
+            storage.stem_path(USER, JOB, "guitar"),
+            storage.notes_path(USER, JOB),
+            storage.midi_path(USER, JOB),
+        }
+        assert len(paths) == 4
 
     def test_paths_refuse_ids_that_are_not_ids(self):
         with pytest.raises(ValueError):

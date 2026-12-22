@@ -22,6 +22,7 @@ session that storage trusts, so it uploads on its own. What it does not get to
 choose is the path, which is why step 1 exists.
 """
 
+import json
 import logging
 import subprocess
 import tempfile
@@ -29,7 +30,7 @@ from pathlib import Path, PurePosixPath
 
 import modal
 
-from musictutor import media, separation, storage
+from musictutor import media, separation, storage, transcription
 from musictutor.supa import MediaTooLarge, Supabase, SupabaseError
 
 logger = logging.getLogger(__name__)
@@ -82,6 +83,29 @@ gpu_image = (
     .add_local_python_source("musictutor")
 )
 
+# Transcription runs on a CPU, which is the whole reason it is not part of the
+# GPU stage. Basic Pitch reads a stem in about a tenth of real time on four
+# cores, so a minute of guitar costs a few seconds of the cheapest machine
+# Modal rents, where folding it into the T4 would bill it at GPU rates for no
+# gain.
+#
+# Python 3.11 and numpy<2, both copied from the DAR-3 spike: Basic Pitch's own
+# docs stop at 3.11, and the onnx runtime it uses had not moved to numpy 2 when
+# the spike ran. Pinned here because this is the combination that produced the
+# transcriptions the decision in docs/dar3-transcription-spike.md was made from.
+transcribe_image = (
+    modal.Image.debian_slim(python_version="3.11")
+    .apt_install("ffmpeg")
+    .pip_install(
+        "numpy<2",
+        "basic-pitch[onnx]",
+        "onnxruntime",
+        "pretty_midi",
+        *SHARED_PACKAGES,
+    )
+    .add_local_python_source("musictutor")
+)
+
 # Audio extraction needs ffmpeg and nothing else. Kept apart from gpu_image so
 # that pulling audio out of a video does not wait on a torch-sized cold start,
 # and apart from api_image so the endpoints do not carry ffmpeg.
@@ -105,12 +129,15 @@ api_image = (
 def api():
     """The whole web API under one hostname.
 
-    Built here rather than at import time because `extract_audio.spawn` only
+    Built here rather than at import time because a function's `.spawn` only
     means anything inside a running app.
     """
     from musictutor.api import build_api
 
-    return build_api(start_extraction=extract_audio.spawn)
+    return build_api(
+        start_extraction=extract_audio.spawn,
+        start_transcription=transcribe_stem.spawn,
+    )
 
 
 @app.function(image=media_image, secrets=[supabase_secret], timeout=900, max_containers=4)
@@ -392,3 +419,110 @@ def _bars(power, count: int) -> list[float]:
         return []
     windows = power[: size * count].reshape(count, size)
     return windows.mean(dim=1).sqrt().tolist()
+
+
+# Four at a time, same reasoning as the GPU stage: a signed-in user who picks a
+# part over and over queues work rather than starting an unbounded row of
+# containers. CPU is cheap enough that this cap is about blast radius, not cost.
+@app.function(
+    image=transcribe_image,
+    secrets=[supabase_secret],
+    timeout=900,
+    cpu=4.0,
+    max_containers=4,
+)
+def transcribe_stem(job_id: str) -> dict:
+    """Turn the part the learner picked into notes (DAR-9).
+
+    Spawned by `/pick_stem`, which has already written the choice and moved the
+    row on, so that the screen stops asking for a pick the moment the pick is
+    made rather than when a container happens to start.
+    """
+    supabase = Supabase.from_env()
+    try:
+        job = supabase.get_job(job_id)
+        if job is None:
+            logger.error("transcribe_stem called for job %s, which does not exist", job_id)
+            return {"job_id": job_id, "status": "missing"}
+
+        if job.get("status") != "transcribing":
+            logger.warning("transcribe_stem skipped job %s, which is %s", job_id, job.get("status"))
+            return {"job_id": job_id, "status": "skipped"}
+
+        picked = job.get("picked_stem") or ""
+        user_id = job.get("user_id") or ""
+        stem = (job.get("stem_paths") or {}).get(picked) or {}
+        path = stem.get("path") or ""
+
+        # The pick is checked against the stems this job actually produced,
+        # not against a list of names. `picked_stem` reaching this function
+        # by any other route than the endpoint is still a string from outside,
+        # and a stem path is about to be handed to storage.
+        if not path or not storage.owned_by(path, user_id):
+            logger.error("job %s picked %r, which is not one of its stems", job_id, picked)
+            supabase.fail_job(job_id, "That part could not be read.")
+            return {"job_id": job_id, "status": "failed"}
+
+        try:
+            summary = _transcribe(supabase, job_id, path, user_id, picked)
+        except Exception:
+            # As broad as separation's, and for the same reason: this calls
+            # into a model and an onnx runtime, nothing above it is listening,
+            # and an exception that escaped would leave the row reading
+            # `transcribing` for good.
+            logger.exception("transcribing job %s failed", job_id)
+            supabase.fail_job(job_id, "Something went wrong writing out the notes.")
+            return {"job_id": job_id, "status": "failed"}
+
+        if not summary:
+            # The part was loud enough to survive the silence floor and still
+            # has nothing the model will call a note, which happens on a stem
+            # that is mostly bleed from the parts around it. Worth saying
+            # plainly: the clip is fine, that part of it is not.
+            supabase.fail_job(job_id, "There are no notes to find in that part.")
+            return {"job_id": job_id, "status": "failed", "reason": "no notes"}
+
+        supabase.update_job(job_id, status="transcribed", transcription=summary)
+        return {"job_id": job_id, "status": "transcribed", **summary}
+    finally:
+        supabase.close()
+
+
+def _transcribe(
+    supabase: Supabase, job_id: str, stem_path: str, user_id: str, stem_name: str
+) -> dict:
+    """Download the part, read the notes out of it, store both files.
+
+    Returns what the row should carry, or an empty dict when the model found
+    nothing. In its own function so the temporary directory and the note list
+    are gone before the row is written, however this ends.
+    """
+    from basic_pitch import ICASSP_2022_MODEL_PATH
+    from basic_pitch.inference import predict
+
+    with tempfile.TemporaryDirectory() as workspace:
+        root = Path(workspace)
+        local_stem = root / "stem.wav"
+        supabase.download(stem_path, local_stem)
+
+        _, midi, raw = predict(
+            str(local_stem), ICASSP_2022_MODEL_PATH, **transcription.PARAMS
+        )
+
+        notes = transcription.note_list(raw)
+        if not notes:
+            return {}
+
+        local_notes = root / "notes.json"
+        local_notes.write_text(
+            json.dumps(transcription.document(notes, stem=stem_name)), encoding="utf-8"
+        )
+        local_midi = root / "notes.mid"
+        midi.write(str(local_midi))
+
+        notes_path = storage.notes_path(user_id, job_id)
+        midi_path = storage.midi_path(user_id, job_id)
+        supabase.upload(notes_path, local_notes, "application/json")
+        supabase.upload(midi_path, local_midi, "audio/midi")
+
+        return transcription.summarise(notes, notes_path=notes_path, midi_path=midi_path)
