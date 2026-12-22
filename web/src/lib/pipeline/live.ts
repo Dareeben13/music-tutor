@@ -1,6 +1,7 @@
 import type { KyInstance } from 'ky';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { asApiError } from '../api';
+import { parseTab, TabUnreadable, type Tab } from '../lesson/tab';
 import type { Lesson } from '../library/types';
 import { ClipRejected, checkClip, checkDuration } from '../upload/validateClip';
 import { JobError, type Durations } from './machine';
@@ -20,10 +21,6 @@ import type { Job, PipelineClient, Stem, UploadOptions, WorkStage } from './type
 // storage, because routing it through Modal would mean paying for the bytes
 // twice. Only the steps that need the service key, create_job, start_job and
 // pick_stem, go through the pipeline.
-//
-// What is not here yet is the arranging stage. A real job stops at
-// "transcribed", with its notes written and nothing yet turning them into
-// something to play along to.
 
 /** A job id is a uuid. The Library's sample lessons are not, and must not be queried. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -162,6 +159,42 @@ export class LivePipelineClient implements PipelineClient {
     const { data, error } = await this.supabase.storage.from('media').createSignedUrl(path, 3600);
     if (error || !data) throw new JobError(`No audio for part ${stemId}`);
     return data.signedUrl;
+  }
+
+  async lessonTab(jobId: string): Promise<Tab> {
+    // The path comes off the row rather than being rebuilt from the ids, for
+    // the same reason the stems' does: every object in the bucket starts with
+    // its owner's user id, which this side does not have.
+    const path = await this.tabPath(jobId);
+    if (!path) throw new JobError('This lesson has not been built yet.');
+
+    // Downloaded rather than signed and fetched. The file is small, it is read
+    // once, and download goes through the session that RLS already scopes, so
+    // there is no URL to leak and nothing to expire mid-lesson.
+    const { data, error } = await this.supabase.storage.from('media').download(path);
+    if (error || !data) throw new JobError('The lesson could not be opened.');
+
+    try {
+      return parseTab(JSON.parse(await data.text()));
+    } catch (problem) {
+      // A tab this build cannot read is worth saying plainly. It means the
+      // arranger and this browser disagree about the file, which retrying will
+      // not fix, so it does not pretend to be a network error.
+      if (problem instanceof TabUnreadable) throw new JobError(problem.message);
+      throw new JobError('The lesson could not be read.');
+    }
+  }
+
+  /** Where the arranger put this job's tab, or null if it never ran. */
+  private async tabPath(jobId: string): Promise<string | null> {
+    if (!UUID.test(jobId)) return null;
+    const { data, error } = await this.supabase
+      .from('jobs')
+      .select('arrangement')
+      .eq('id', jobId)
+      .maybeSingle<{ arrangement: { tab_path?: string } | null }>();
+    if (error) throw new JobError(error.message);
+    return data?.arrangement?.tab_path ?? null;
   }
 
   /** Just the stem_paths column, for the two methods that need the paths and nothing else. */

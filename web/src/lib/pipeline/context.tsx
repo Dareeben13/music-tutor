@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, type ReactNode } from 'react';
+import type { Tab } from '../lesson/tab';
 import type { Job, PipelineClient, Stem, WorkStage } from './types';
 
 // The screens' data layer, on React Query.
@@ -28,6 +29,7 @@ export function usePipeline(): PipelineClient {
 
 export const jobKey = (id: string) => ['job', id] as const;
 export const stemsKey = (id: string) => ['stems', id] as const;
+export const tabKey = (id: string) => ['tab', id] as const;
 
 /** How often to read a running job, when the client has no opinion. */
 const DEFAULT_POLL_MS = 1_200;
@@ -82,6 +84,55 @@ export function useStems(job: Job | null | undefined): Stem[] | undefined {
   // An empty list rather than nothing: the picker can say it found no parts, but
   // it cannot say anything at all while it is still waiting to be told.
   return isError ? [] : data;
+}
+
+/**
+ * The lesson's tab, once the job is ready (DAR-13).
+ *
+ * Loaded rather than polled: the arranger writes the file once and the row's
+ * status is what says it is there, so this query waits on the row and then
+ * never asks again. The error is handed back rather than swallowed, because a
+ * lesson that cannot be opened has to say so instead of showing a blank neck.
+ */
+export function useLessonTab(job: Job | null | undefined): {
+  tab: Tab | undefined;
+  error: Error | null;
+  loading: boolean;
+} {
+  const client = usePipeline();
+  const ready = job?.status === 'ready';
+  const id = job?.id;
+  const { data, error, isPending } = useQuery({
+    queryKey: tabKey(id ?? ''),
+    queryFn: () => client.lessonTab(id!),
+    enabled: Boolean(id) && ready,
+    staleTime: Infinity,
+    // A tab this build cannot read will not become readable on the third try.
+    retry: 1,
+  });
+  return { tab: data, error: error as Error | null, loading: ready && isPending };
+}
+
+/**
+ * A URL for the part this job is a lesson of.
+ *
+ * The lesson plays the isolated stem rather than the original clip, because
+ * the whole point of the separation step was to leave the learner hearing only
+ * the part they are learning.
+ */
+export function useStemUrl(job: Job | null | undefined): string | undefined {
+  const client = usePipeline();
+  const id = job?.id;
+  const stem = job?.pickedStemId;
+  const { data } = useQuery({
+    queryKey: ['stem-url', id ?? '', stem ?? ''],
+    queryFn: () => client.stemAudioUrl(id!, stem!),
+    enabled: Boolean(id) && Boolean(stem),
+    // Signed for an hour. Long enough for any sitting, and asking again would
+    // swap the element's src mid-lesson for no reason.
+    staleTime: 50 * 60 * 1000,
+  });
+  return data;
 }
 
 /**

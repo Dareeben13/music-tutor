@@ -1,0 +1,537 @@
+/* The lesson player (DAR-13): the Studio board's stage, loop bar and transport.
+
+   Everything on the neck is placed as a percentage, so the fretboard is one
+   element that scales with the page and the dots stay on their frets. The
+   fret spacing itself comes from src/lib/lesson/neck.ts, because it is not
+   even and working it out in CSS would mean writing the twelfth root of two
+   twenty-four times. */
+
+.lesson__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 24px 36px;
+}
+
+.lesson__part {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dim);
+  background: var(--surface2);
+}
+
+.lesson__titlebar {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lesson__back {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dim);
+  text-decoration: none;
+}
+
+.lesson__title {
+  margin: 0;
+  min-width: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lesson__warning {
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  color: var(--ink-3);
+  background: var(--surface2);
+}
+
+/* ---- What to do with this note ---- */
+
+.note-card {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-height: 140px;
+  padding: 18px 24px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+
+.note-card__hand {
+  flex: none;
+}
+
+.note-card__hand rect {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.note-card__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.note-card__kicker {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--dim);
+}
+
+.note-card__what {
+  margin: 4px 0 0;
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.024em;
+}
+
+.note-card__action {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--dim);
+}
+
+.note-card__unsure {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--faint);
+}
+
+/* ---- The stage: lane above, neck below ---- */
+
+.fretboard {
+  padding: 18px 0 20px;
+  border-radius: 26px;
+  background: var(--stage);
+  box-shadow: var(--card-shadow);
+}
+
+/* The neck scrolls sideways on a narrow screen; the finger legend below it
+   does not, which is why only this part of the stage is the scroller. */
+.fretboard__window {
+  overflow-x: auto;
+}
+
+.fretboard__scroll {
+  position: relative;
+  min-width: 720px;
+  /* Room on the left for the string names and for the open-string dots, which
+     sit behind the nut because that is where the hand is not. */
+  padding: 0 40px 0 72px;
+}
+
+.runway {
+  position: relative;
+  height: 132px;
+  margin-bottom: 20px;
+}
+
+.runway__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--line);
+}
+
+.runway__now {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--text);
+  box-shadow: 0 0 18px rgba(31, 26, 21, 0.18);
+}
+
+.runway__now-label {
+  position: absolute;
+  top: -16px;
+  transform: translateX(-50%);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+
+.runway__pill {
+  position: absolute;
+  height: 22px;
+  min-width: 32px;
+  padding: 0 8px;
+  margin-top: -11px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-finger);
+}
+
+.runway__pill--played {
+  opacity: 0.22;
+}
+
+.runway__pill--current {
+  transform: translateX(-50%) scale(1.16);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.55);
+}
+
+/* ---- The neck ---- */
+
+.neck {
+  position: relative;
+  height: 186px;
+  /* The fret numbers hang below the neck, and the stage scrolls sideways,
+     which makes it clip vertically too. This is the room they sit in. */
+  margin-bottom: 26px;
+}
+
+.neck__wood {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, #efe6d3 0 3px, transparent 3px calc(100% - 3px), #efe6d3 calc(100% - 3px)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.018) 0 2px, transparent 2px 9px),
+    linear-gradient(180deg, #43301f, #33241a 45%, #2a1d15);
+  box-shadow:
+    0 30px 56px -26px rgba(30, 20, 10, 0.5),
+    0 2px 0 rgba(255, 255, 255, 0.06) inset;
+}
+
+.neck__band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(255, 236, 200, 0.12), rgba(255, 236, 200, 0.05));
+  border-left: 1px solid rgba(255, 236, 200, 0.18);
+  border-right: 1px solid rgba(255, 236, 200, 0.18);
+}
+
+.neck__band-label {
+  position: absolute;
+  top: -15px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--dim);
+}
+
+.neck__inlay {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fffdf7, #dcd3c2 55%, #a99f8e);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
+}
+
+.neck__fret {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: linear-gradient(90deg, #8b8780, #f2efe8 45%, #a7a299);
+  box-shadow: 2px 0 3px rgba(0, 0, 0, 0.35);
+}
+
+.neck__fret--nut {
+  width: 9px;
+  margin-left: -4.5px;
+  background: linear-gradient(90deg, #cfc5b1, #f6f0e2 50%, #d8cebb);
+}
+
+.neck__string {
+  position: absolute;
+  left: -12px;
+  right: 0;
+  transform: translateY(-50%);
+  background: linear-gradient(180deg, #ffffff, #b9b6b0);
+  box-shadow: 0 3px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* The three low strings are wound, which is most of how a neck reads. */
+.neck__string--wound {
+  background:
+    repeating-linear-gradient(90deg, #c9a979 0 1px, #9c7e55 1px 2px),
+    #b8976a;
+}
+
+.neck__string-name {
+  position: absolute;
+  left: -52px;
+  transform: translateY(-50%);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--faint);
+}
+
+.neck__string-name--lit {
+  font-weight: 750;
+  color: var(--text);
+}
+
+.neck__fret-number {
+  position: absolute;
+  bottom: -20px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--faint);
+}
+
+.dot {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--on-finger);
+  opacity: 0.46;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+  transition:
+    transform var(--spring-control) var(--spring),
+    opacity 240ms,
+    box-shadow 240ms;
+}
+
+.dot--current {
+  opacity: 1;
+  transform: scale(1.24);
+  box-shadow:
+    0 0 0 7px rgba(255, 255, 255, 0.2),
+    0 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+/* Unsure notes are dashed, never warned about: being unsure is normal here. */
+.dot--unsure {
+  border-style: dashed;
+  background-image: linear-gradient(rgba(23, 18, 13, 0.25), rgba(23, 18, 13, 0.25));
+}
+
+.dot__tag {
+  position: absolute;
+  margin-top: -42px;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--on-finger);
+}
+
+/* On the top two strings there is no room above the dot, so it goes below. */
+.dot__tag--below {
+  margin-top: 26px;
+}
+
+.finger-key--board {
+  justify-content: center;
+  margin-top: 16px;
+  padding: 0 24px;
+}
+
+.finger-key__hint {
+  background: none !important;
+  color: var(--faint);
+  font-weight: 500;
+}
+
+/* ---- The clip, and the loop across it ---- */
+
+.loopbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.loopbar__track {
+  position: relative;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--surface2);
+  cursor: crosshair;
+  touch-action: none;
+  overflow: hidden;
+}
+
+.loopbar__tick {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  opacity: 0.55;
+}
+
+.loopbar__selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(110, 159, 103, 0.22);
+  border-left: 2px solid var(--finger-1);
+  border-right: 2px solid var(--finger-1);
+}
+
+.loopbar__selection--drawing {
+  background: rgba(110, 159, 103, 0.14);
+}
+
+.loopbar__head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+}
+
+.loopbar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 13px;
+}
+
+.loopbar__clock {
+  font-weight: 650;
+}
+
+.loopbar__state {
+  flex: 1;
+  min-width: 180px;
+  color: var(--dim);
+}
+
+/* ---- The transport ---- */
+
+/* Not .dock: the picker's dock in flow.css is a sticky bar pulled up over the
+   list with margin-top: -120px, and reusing the name here dragged this row on
+   top of the loop bar and swallowed clicks meant for it. */
+
+.transport {
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px;
+  border-radius: 30px;
+  border: 1px solid var(--line);
+  background: var(--glass);
+  backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: 0 16px 36px -18px rgba(40, 28, 16, 0.28);
+}
+
+.transport__step {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  background: var(--surface2);
+}
+
+.transport__play {
+  height: 52px;
+  padding: 0 24px 0 18px;
+  border-radius: 26px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  background: var(--text);
+  color: var(--bg);
+}
+
+.transport__next {
+  height: 44px;
+  padding: 0 16px 0 18px;
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 650;
+  background: var(--surface2);
+}
+
+/* ---- Notes that did not make it onto the neck ---- */
+
+.leftovers {
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.leftovers summary {
+  cursor: pointer;
+  padding: 6px 2px;
+}
+
+.leftovers ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  line-height: 1.6;
+}
+
+@media (max-width: 720px) {
+  .lesson__main {
+    padding: 16px 12px 32px;
+  }
+
+  .note-card {
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .note-card__what {
+    font-size: 21px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot,
+  .note-card__hand rect {
+    transition: none;
+  }
+}

@@ -409,3 +409,68 @@ def test_the_row_survives_an_arrangement_with_nothing_in_it():
     assert row["note_count"] == 0
     assert row["dropped_count"] == 1
     assert row["low_fret"] == 0
+
+
+# ---- fingering ----
+
+
+def test_a_note_is_fingered_one_finger_per_fret_from_the_hand_position():
+    """Index on the position, and one finger per fret above it."""
+    assert [arrangement.finger_for(f, 5) for f in (5, 6, 7, 8)] == [1, 2, 3, 4]
+
+
+def test_the_top_of_the_stretch_is_the_pinky_rather_than_a_fifth_finger():
+    """The span is four frets wide, which is five frets of reach. The last one
+    is the pinky stretching, because there is no fifth finger."""
+    assert arrangement.finger_for(9, 5) == 4
+
+
+def test_an_open_string_takes_no_finger():
+    assert arrangement.finger_for(0, 0) == 0
+    assert arrangement.finger_for(0, 7) == 0
+
+
+def test_the_pentatonic_box_is_fingered_the_way_it_is_taught():
+    """Index and ring on the inside strings, index and pinky on the outside
+    two. Anyone who has been shown box 1 has been shown exactly this."""
+    placed, _, _ = place(phrase([57, 60, 62, 64, 67, 69, 72]))
+
+    assert [(n["fret"], n["finger"]) for n in placed] == [
+        (7, 3), (5, 1), (7, 3), (5, 1), (8, 4), (5, 1), (8, 4),
+    ]  # fmt: skip
+
+
+def test_every_placed_note_says_which_finger_plays_it():
+    """The lesson screen colours a note by its finger, so a note without one
+    would have to be drawn in some fifth colour that means nothing."""
+    placed, _, _ = place(phrase([57, 60, 62, 64, 67, 69, 72]))
+
+    assert all(0 <= n["finger"] <= 4 for n in placed)
+
+
+def test_a_chord_gives_each_note_its_own_finger():
+    """An open E major. The A and D strings are both stopped at the 2nd fret,
+    and one finger cannot be in two places, so it is middle and ring."""
+    placed, dropped, _ = place([note(p, 0.0) for p in (40, 47, 52, 56, 59, 64)])
+
+    assert dropped == []
+    assert sorted((n["string"], n["fret"], n["finger"]) for n in placed) == [
+        (1, 0, 0), (2, 0, 0), (3, 1, 1), (4, 2, 3), (5, 2, 2), (6, 0, 0),
+    ]  # fmt: skip
+
+
+def test_the_lowest_fret_of_a_shape_may_be_shared_because_that_is_a_barre():
+    """An open A major: three strings stopped at the 2nd fret and nothing
+    below them. One finger lying flat across all three is how plenty of people
+    play it, and the alternative is claiming a fingering nobody asked for."""
+    placed, _, _ = place([note(p, 0.0) for p in (45, 52, 57, 61, 64)])
+
+    fretted = sorted(n["finger"] for n in placed if n["fret"] > 0)
+    assert fretted == [1, 1, 1]
+
+
+def test_a_run_is_unaffected_by_the_chord_rule():
+    """Two notes have to be struck together before any of it applies."""
+    placed, _, _ = place(phrase([57, 60, 62, 64, 67, 69, 72]))
+
+    assert [n["finger"] for n in placed] == [3, 1, 3, 1, 4, 1, 4]

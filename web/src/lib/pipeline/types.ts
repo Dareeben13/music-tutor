@@ -12,9 +12,11 @@
 //   transcribing and arranging are the last two, ready is the end, and failed
 //   is whichever stage was running.
 // - listStems and stemAudioUrl read stem_paths and sign the storage URLs.
+// - lessonTab downloads the tab the arranger wrote, for the lesson player.
 // - pickStem writes picked_stem and starts transcription; retryStage reruns one
 //   stage from its input.
 
+import type { Tab } from '../lesson/tab';
 import type { ClipKind } from '../upload/validateClip';
 
 /** The pipeline's stages, in order (DAR-12). "pick" waits on the learner. */
@@ -100,6 +102,13 @@ export interface PipelineClient {
   listStems(jobId: string): Promise<Stem[]>;
   /** A URL the browser can play for one stem. */
   stemAudioUrl(jobId: string, stemId: string): Promise<string>;
+  /**
+   * The arranger's tab for a finished job, which is the lesson (DAR-13).
+   *
+   * Separate from getJob because it is a file rather than a column and it is
+   * read once, where the row is polled. Only a job with status "ready" has one.
+   */
+  lessonTab(jobId: string): Promise<Tab>;
   /** Sends the picked stem on to transcription. */
   pickStem(jobId: string, stemId: string): Promise<void>;
   /** Runs a failed stage again from its input. */

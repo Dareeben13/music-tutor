@@ -146,6 +146,13 @@ things fall out of it:
   `out_of_range` is a note under the low E or past the last fret, and
   `unreachable` is a chord with no string left for it.
 
+Each stretch of the phrase played at one hand position is then slid up onto the
+lowest fret it actually uses, and the finger numbers come off that. The search
+has no reason to prefer one position to another once both reach every note, and
+the cost of being up the neck makes it take the lowest, so a run living on frets
+5, 7 and 8 came back as a hand at the 4th with nothing under the index finger.
+Same notes, wrong shape, and the shape is what gets taught.
+
 Standard tuning is assumed. Reading a capo or an alternate tuning off the
 uploader's own description is DAR-30, and until then a clip in drop D comes back
 with its lowest notes marked out of range, which at least says something
@@ -162,6 +169,44 @@ One limit lives outside the repository: the global file size limit under
 Storage settings in the Supabase dashboard. It is the only one that can
 actually stop an upload, and it has to be at least `MAX_UPLOAD_BYTES`
 (`web/src/lib/upload/validateClip.ts`). A free project caps it at 50 MB.
+
+## Playing the tab back
+
+`web/src/features/lesson/` is the lesson player (DAR-13): the tab on a
+fretboard, in time with the isolated part the learner picked.
+
+The arithmetic is in `web/src/lib/lesson/`, away from the components, because
+it is the part worth being able to argue with. `neck.ts` knows that fret
+spacing is not even, which is the single thing that makes a drawn fretboard
+look wrong to anyone who plays. `timeline.ts` answers what is under the
+playhead and where the hand is. `loop.ts` is the loop, which is not a feature
+beside playback so much as most of what playback is for: the thing a learner
+does more than anything else is play four seconds over and over.
+
+The clock is read off the audio element rather than counted up from a timer.
+An interval drifts against the sound within seconds, and a fretboard a beat
+ahead of what you can hear is worse than none, because the learner trusts it
+and plays late. The loop is enforced on the animation frame for the same
+reason: `timeupdate` fires about four times a second, which would overrun the
+end of a loop by up to a quarter of a second, every single time round.
+
+The one claim this screen makes about technique is a bend, and only because the
+arranger measured one. A hammer-on, a pull-off and a slide are about how a note
+was struck, and nothing in a transcription records that. The design board marks
+hammer-ons; putting that word on screen would be a coin toss dressed up as
+teaching, so it is not there.
+
+`web/src/lib/lesson/realTab.test.ts` reads a tab written by the real arranger,
+from `pipeline/tests/fixtures/tab.json`. The two halves of this pipeline are
+written in different languages and ship separately, so that fixture is the only
+thing keeping them agreeing about the file. Regenerate it with
+`.venv/bin/python tests/fixtures/make_tab.py` from `pipeline/`.
+
+What is not here yet, and has its own tickets: the tempo control (DAR-14), the
+three practice rings and the per-phrase lesson plan (DAR-15, DAR-16), the tutor
+panel (DAR-17), correcting a wrong note (DAR-18) and the tab and sheet music
+views (DAR-11). The places they go are left empty rather than filled with
+something that does not work.
 
 ## When a stage stops without saying so
 

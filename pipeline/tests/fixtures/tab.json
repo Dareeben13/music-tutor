@@ -1,0 +1,358 @@
+{
+ "dropped": [
+  {
+   "duration": 0.22,
+   "onset": 5.97,
+   "pitch": 78,
+   "reason": "bend"
+  },
+  {
+   "duration": 0.22,
+   "onset": 7.25,
+   "pitch": 35,
+   "reason": "out_of_range"
+  },
+  {
+   "duration": 0.22,
+   "onset": 7.504,
+   "pitch": 81,
+   "reason": "octave_double"
+  },
+  {
+   "duration": 0.22,
+   "onset": 7.774,
+   "pitch": 71,
+   "reason": "unreachable"
+  }
+ ],
+ "max_fret": 24,
+ "model": "fretboard-dp-1",
+ "notes": [
+  {
+   "confidence": 0.93,
+   "duration": 0.22,
+   "finger": 3,
+   "fret": 7,
+   "onset": 0.0,
+   "pitch": 57,
+   "string": 4
+  },
+  {
+   "confidence": 0.93,
+   "duration": 0.22,
+   "finger": 1,
+   "fret": 5,
+   "onset": 0.25,
+   "pitch": 60,
+   "string": 3
+  },
+  {
+   "confidence": 0.93,
+   "duration": 0.22,
+   "finger": 3,
+   "fret": 7,
+   "onset": 0.5,
+   "pitch": 62,
+   "string": 3
+  },
+  {
+   "confidence": 0.93,
+   "duration": 0.22,
+   "finger": 1,
+   "fret": 5,
+   "onset": 0.75,
+   "pitch": 64,
+   "string": 2
+  },
+  {
+   "confidence": 0.55,
+   "duration": 0.22,
+   "finger": 4,
+   "fret": 8,
+   "onset": 1.0,
+   "pitch": 67,
+   "string": 2
+  },
+  {
+   "confidence": 0.93,
+   "duration": 0.22,
+   "finger": 1,
+   "fret": 5,
+   "onset": 1.25,
+   "pitch": 69,
+   "string": 1
+  },
+  {
+   "confidence": 0.93,
+   "duration": 0.22,
+   "finger": 4,
+   "fret": 8,
+   "onset": 1.5,
+   "pitch": 72,
+   "string": 1
+  },
+  {
+   "confidence": 0.93,
+   "duration": 0.22,
+   "finger": 1,
+   "fret": 5,
+   "onset": 1.75,
+   "pitch": 69,
+   "string": 1
+  },
+  {
+   "confidence": 0.55,
+   "duration": 0.22,
+   "finger": 4,
+   "fret": 8,
+   "onset": 2.0,
+   "pitch": 67,
+   "string": 2
+  },
+  {
+   "confidence": 0.93,
+   "duration": 0.22,
+   "finger": 1,
+   "fret": 5,
+   "onset": 2.25,
+   "pitch": 64,
+   "string": 2
+  },
+  {
+   "confidence": 0.93,
+   "duration": 0.22,
+   "finger": 3,
+   "fret": 7,
+   "onset": 2.5,
+   "pitch": 62,
+   "string": 3
+  },
+  {
+   "confidence": 0.93,
+   "duration": 0.22,
+   "finger": 1,
+   "fret": 5,
+   "onset": 2.75,
+   "pitch": 60,
+   "string": 3
+  },
+  {
+   "confidence": 0.93,
+   "duration": 0.22,
+   "finger": 3,
+   "fret": 7,
+   "onset": 3.0,
+   "pitch": 57,
+   "string": 4
+  },
+  {
+   "confidence": 0.9,
+   "duration": 0.22,
+   "finger": 2,
+   "fret": 14,
+   "onset": 3.5,
+   "pitch": 69,
+   "string": 3
+  },
+  {
+   "confidence": 0.9,
+   "duration": 0.22,
+   "finger": 1,
+   "fret": 13,
+   "onset": 3.75,
+   "pitch": 72,
+   "string": 2
+  },
+  {
+   "confidence": 0.9,
+   "duration": 0.22,
+   "finger": 3,
+   "fret": 15,
+   "onset": 4.0,
+   "pitch": 74,
+   "string": 2
+  },
+  {
+   "confidence": 0.9,
+   "duration": 0.22,
+   "finger": 4,
+   "fret": 17,
+   "onset": 4.25,
+   "pitch": 76,
+   "string": 2
+  },
+  {
+   "confidence": 0.9,
+   "duration": 0.22,
+   "finger": 3,
+   "fret": 15,
+   "onset": 4.5,
+   "pitch": 79,
+   "string": 1
+  },
+  {
+   "confidence": 0.9,
+   "duration": 0.22,
+   "finger": 4,
+   "fret": 17,
+   "onset": 4.75,
+   "pitch": 81,
+   "string": 1
+  },
+  {
+   "confidence": 0.9,
+   "duration": 0.22,
+   "finger": 3,
+   "fret": 15,
+   "onset": 5.0,
+   "pitch": 79,
+   "string": 1
+  },
+  {
+   "confidence": 0.9,
+   "duration": 0.22,
+   "finger": 4,
+   "fret": 17,
+   "onset": 5.25,
+   "pitch": 76,
+   "string": 2
+  },
+  {
+   "bend": 2,
+   "confidence": 0.9,
+   "duration": 0.44,
+   "finger": 4,
+   "fret": 17,
+   "onset": 5.75,
+   "pitch": 76,
+   "string": 2
+  },
+  {
+   "confidence": 0.88,
+   "duration": 0.22,
+   "finger": 0,
+   "fret": 0,
+   "onset": 6.5,
+   "pitch": 40,
+   "string": 6
+  },
+  {
+   "confidence": 0.88,
+   "duration": 0.22,
+   "finger": 2,
+   "fret": 2,
+   "onset": 6.504,
+   "pitch": 47,
+   "string": 5
+  },
+  {
+   "confidence": 0.88,
+   "duration": 0.22,
+   "finger": 3,
+   "fret": 2,
+   "onset": 6.508,
+   "pitch": 52,
+   "string": 4
+  },
+  {
+   "confidence": 0.88,
+   "duration": 0.22,
+   "finger": 1,
+   "fret": 1,
+   "onset": 6.512,
+   "pitch": 56,
+   "string": 3
+  },
+  {
+   "confidence": 0.88,
+   "duration": 0.22,
+   "finger": 0,
+   "fret": 0,
+   "onset": 6.516,
+   "pitch": 59,
+   "string": 2
+  },
+  {
+   "confidence": 0.88,
+   "duration": 0.22,
+   "finger": 0,
+   "fret": 0,
+   "onset": 6.52,
+   "pitch": 64,
+   "string": 1
+  },
+  {
+   "confidence": 0.9,
+   "duration": 0.22,
+   "finger": 1,
+   "fret": 10,
+   "onset": 7.5,
+   "pitch": 69,
+   "string": 2
+  },
+  {
+   "confidence": 0.9,
+   "duration": 0.22,
+   "finger": 3,
+   "fret": 12,
+   "onset": 7.75,
+   "pitch": 52,
+   "string": 6
+  },
+  {
+   "confidence": 0.88,
+   "duration": 0.22,
+   "finger": 1,
+   "fret": 10,
+   "onset": 7.754,
+   "pitch": 55,
+   "string": 5
+  },
+  {
+   "confidence": 0.86,
+   "duration": 0.22,
+   "finger": 0,
+   "fret": 0,
+   "onset": 7.758,
+   "pitch": 59,
+   "string": 2
+  },
+  {
+   "confidence": 0.8400000000000001,
+   "duration": 0.22,
+   "finger": 4,
+   "fret": 12,
+   "onset": 7.762,
+   "pitch": 62,
+   "string": 4
+  },
+  {
+   "confidence": 0.8200000000000001,
+   "duration": 0.22,
+   "finger": 0,
+   "fret": 0,
+   "onset": 7.766,
+   "pitch": 64,
+   "string": 1
+  },
+  {
+   "confidence": 0.8,
+   "duration": 0.22,
+   "finger": 4,
+   "fret": 12,
+   "onset": 7.77,
+   "pitch": 67,
+   "string": 3
+  }
+ ],
+ "shifts": 3,
+ "stem": "guitar",
+ "tuning": [
+  64,
+  59,
+  55,
+  50,
+  45,
+  40
+ ]
+}

@@ -17,6 +17,8 @@ import {
   type StemSpec,
   type Target,
 } from './machine';
+import type { Tab } from '../lesson/tab';
+import { mockTab } from './mockTab';
 import { STEM_NAME, STEM_ORDER, teachable } from './stems';
 import { encodeWav, envelope, normalise, rmsDb, synthStem } from './synth';
 import { lessonFromJob } from './toLesson';
@@ -190,6 +192,13 @@ export class MockPipelineClient implements PipelineClient {
       this.audio.set(key, url);
     }
     return url;
+  }
+
+  async lessonTab(jobId: string): Promise<Tab> {
+    const rec = await this.require(jobId);
+    // Built from the same seed as the audio, so the dots on the neck land on
+    // the notes coming out of the speakers.
+    return mockTab(rec.seed);
   }
 
   async pickStem(jobId: string, stemId: string): Promise<void> {

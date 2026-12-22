@@ -6,20 +6,14 @@ import { levelName } from '../../lib/levels';
 import { Link } from '../../lib/router';
 import { AppHeader } from '../shell/AppHeader';
 
-// Stand-ins for screens other tickets build: the sample lesson and the lesson
-// player (DAR-13). They exist so sign-in, the Library and the part picker have
-// somewhere real to land and can be checked end to end.
+// A stand-in for the sample lesson, which no ticket has built yet. It exists
+// so first run's "Try a sample song first" has somewhere real to land.
 
 const COPY = {
   sample: {
     title: 'Sample song',
     body: 'A short lesson to try before you upload anything.',
     note: 'Placeholder for the sample lesson.',
-  },
-  lesson: {
-    title: 'Lesson',
-    body: 'The phrase you left off on, on the fretboard.',
-    note: 'Placeholder for the lesson player (DAR-13).',
   },
 } as const;
 

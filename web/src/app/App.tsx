@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { CallbackScreen } from '../features/welcome/CallbackScreen';
 import { FirstRunScreen } from '../features/welcome/FirstRunScreen';
 import { SignInScreen } from '../features/welcome/SignInScreen';
+import { LessonScreen } from '../features/lesson/LessonScreen';
 import { LibraryScreen } from '../features/library/LibraryScreen';
 import { PlaceholderScreen } from '../features/placeholder/PlaceholderScreen';
 import { PickerScreen } from '../features/picker/PickerScreen';
@@ -42,8 +43,9 @@ export function Routes() {
       return <ProcessingScreen key={key} lessonId={resolved.lessonId!} />;
     case 'parts':
       return <PickerScreen key={key} lessonId={resolved.lessonId!} />;
-    case 'sample':
     case 'lesson':
+      return <LessonScreen key={key} lessonId={resolved.lessonId!} />;
+    case 'sample':
       return <PlaceholderScreen key={key} screen={resolved.screen} lessonId={resolved.lessonId} />;
     case 'not-found':
       return <PlaceholderNotFound />;

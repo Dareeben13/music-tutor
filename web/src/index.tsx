@@ -14,6 +14,7 @@ import './styles/tokens.css';
 import './styles/app.css';
 import './styles/library.css';
 import './styles/flow.css';
+import './styles/lesson.css';
 
 // Wait for the stored session before the first render. resolveRoute decides
 // where a path goes from the session, so rendering early sends a signed-in

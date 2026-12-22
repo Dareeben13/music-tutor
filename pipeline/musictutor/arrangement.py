@@ -181,6 +181,60 @@ def in_reach(fret: int, position: int, *, span: int = MAX_SPAN) -> bool:
     return fret == 0 or position <= fret <= position + span
 
 
+def finger_for(fret: int, position: int) -> int:
+    """Which finger plays `fret` with the hand at `position`. 0 is an open string.
+
+    One finger per fret, index at the position, which is what a teacher says
+    first and what the lesson screen colours notes by. The fifth fret of the
+    span is the pinky stretching rather than a fifth finger, so it folds into 4.
+
+    This belongs here and not in the player because the hand position is the
+    one thing the search worked out and the file does not carry. Reading a
+    finger off a fret number alone means guessing where the hand was, which is
+    the question this whole module exists to answer.
+    """
+    if fret == 0:
+        return 0
+    return min(4, max(1, fret - position + 1))
+
+
+def fingers_for(placements: Sequence[tuple[int, int, int]], position: int) -> dict[int, int]:
+    """Finger per note for one event, keyed by note index.
+
+    One finger per fret gets a run right and a chord wrong, because two notes
+    on the same fret of different strings need two fingers, and an open E
+    major has exactly that: the A and D strings both stopped at the 2nd fret
+    while the G string is stopped at the 1st.
+
+    Except when the shared fret is the lowest one the shape uses, which is a
+    barre. One finger lying flat across several strings is how every guitarist
+    plays an F, and it is a perfectly ordinary way to play an open A. So the
+    lowest fret of a shape may be shared, and every fret above it hands out a
+    finger each, counting up from the lowest string, which is the order a hand
+    falls into when it closes on a chord.
+    """
+    base = {index: finger_for(fret, position) for index, _, fret in placements}
+    fretted = [fret for _, _, fret in placements if fret > 0]
+    if len(fretted) < 2:
+        return base
+
+    lowest = min(fretted)
+    by_fret: dict[int, list[tuple[int, int]]] = {}
+    for index, string, fret in placements:
+        if fret > lowest:
+            by_fret.setdefault(fret, []).append((string, index))
+
+    for group in by_fret.values():
+        if len(group) < 2:
+            continue
+        # Lowest-sounding string first: it is the one the hand reaches with
+        # the finger nearest the shared fret below it.
+        group.sort(reverse=True)
+        for offset, (_, index) in enumerate(group):
+            base[index] = min(4, base[index] + offset)
+    return base
+
+
 def bend_rise(bend: Sequence[int]) -> float:
     """Semitones the pitch contour climbs over the course of one note.
 
@@ -457,6 +511,7 @@ def place(
     for came in reversed(trail):
         path.append(came[path[-1]])
     path.reverse()
+    hand = _seat(path, per_event)
 
     placed: list[dict] = []
     seated: set[int] = set()
@@ -471,7 +526,9 @@ def place(
     }
     sounded: set[tuple[int, int]] = set()
     for index, position in enumerate(path):
-        for note_index, string, fret in per_event[index][position][1]:
+        placements = per_event[index][position][1]
+        fingers = fingers_for(placements, hand[index])
+        for note_index, string, fret in placements:
             sounded.add(voice_of[note_index])
             note = notes[note_index]
             seated.add(note_index)
@@ -483,6 +540,7 @@ def place(
                     "confidence": float(note["confidence"]),
                     "string": string,
                     "fret": fret,
+                    "finger": fingers[note_index],
                     **({"bend": note["bend_semitones"]} if note.get("bend_semitones") else {}),
                 }
             )
@@ -500,7 +558,7 @@ def place(
     ]
     dropped.sort(key=lambda n: (n["onset"], n["pitch"]))
 
-    return placed, dropped, _count_shifts(path, per_event)
+    return placed, dropped, _count_shifts(hand, path, per_event)
 
 
 def _why_dropped(note, voice, sounded, tuning, max_fret) -> str:
@@ -521,8 +579,47 @@ def _why_dropped(note, voice, sounded, tuning, max_fret) -> str:
     return "unreachable"
 
 
-def _count_shifts(path: Sequence[int], per_event: Sequence[Mapping]) -> int:
+def _seat(path: Sequence[int], per_event: Sequence[Mapping]) -> list[int]:
+    """Where the hand really sits, given the positions the search chose.
+
+    The search has no reason to prefer one position to another once both reach
+    every note, and the cost of being up the neck makes it take the lowest, so
+    a run that lives on frets 5, 7 and 8 comes back as a hand at the 4th fret
+    with nothing under the index finger. That is the same notes and the wrong
+    shape, and the shape is what gets taught: the first finger anchors on the
+    lowest note the hand plays, and the rest follow it.
+
+    So each unbroken stretch at one position is slid up to the lowest fret it
+    actually uses. That can only shrink the stretch, never break it, because a
+    hand at the lowest used fret still reaches four above it and the search has
+    already proved nothing sits higher than that. An event played on open
+    strings alone has no fret to anchor to and keeps whatever its neighbours
+    are holding.
+    """
+    seated = list(path)
+    start = 0
+    for index in range(len(path) + 1):
+        if index < len(path) and path[index] == path[start]:
+            continue
+        frets = [
+            fret
+            for i in range(start, index)
+            for _, _, fret in per_event[i][path[i]][1]
+            if fret > 0
+        ]
+        if frets:
+            for i in range(start, index):
+                seated[i] = min(frets)
+        start = index
+    return seated
+
+
+def _count_shifts(hand: Sequence[int], path: Sequence[int], per_event: Sequence[Mapping]) -> int:
     """How many times the hand actually moves, which is the playability number.
+
+    Counted off the seated positions, because two stretches the search called
+    the 4th and the 5th fret that both come down to a hand at the 5th are one
+    hand that never moved.
 
     Only events with a fretted note count. An event played entirely on open
     strings is played with the hand wherever it already was, so the position
@@ -530,8 +627,8 @@ def _count_shifts(path: Sequence[int], per_event: Sequence[Mapping]) -> int:
     """
     held = None
     shifts = 0
-    for index, position in enumerate(path):
-        if not any(fret > 0 for _, _, fret in per_event[index][position][1]):
+    for index, position in enumerate(hand):
+        if not any(fret > 0 for _, _, fret in per_event[index][path[index]][1]):
             continue
         if held is not None and position != held:
             shifts += 1

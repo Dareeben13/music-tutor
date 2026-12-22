@@ -12,6 +12,8 @@ export const WAVE_BARS = 90;
 
 const BPM = 96;
 const BEAT = 60 / BPM;
+/** Gap between the guitar's plucks. Semiquavers at this tempo. */
+export const NOTE_SPACING_SEC = BEAT * 0.5;
 
 function rng(seed: number) {
   let s = seed >>> 0 || 1;
@@ -71,8 +73,11 @@ function kick(out: Float32Array, at: number, gain: number) {
   }
 }
 
-// A minor pentatonic riff, in MIDI notes; null is a rest.
-const RIFF = [69, 72, 74, 76, 74, 72, 69, null, 67, 69, 72, 69, 74, 76, 79, 76];
+// A minor pentatonic riff, in MIDI notes; null is a rest. Exported because the
+// mock's tab places these same notes at these same moments (./mockTab.ts), and
+// a fretboard that disagrees with the speakers is worse than no fretboard.
+export const GUITAR_RIFF = [69, 72, 74, 76, 74, 72, 69, null, 67, 69, 72, 69, 74, 76, 79, 76];
+const RIFF = GUITAR_RIFF;
 const BASS = [45, 45, 48, 50, 45, 43, 45, 40];
 const CHORDS = [
   [57, 60, 64],
