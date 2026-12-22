@@ -1,6 +1,6 @@
 import type { AuthClient } from '../auth/types';
 import type { Lesson } from '../library/types';
-import { checkClip, type ClipKind } from '../upload/validateClip';
+import { ClipRejected, checkClip, checkDuration, type ClipKind } from '../upload/validateClip';
 import {
   deriveJob,
   DEV_DURATIONS,
@@ -110,7 +110,13 @@ export class MockPipelineClient implements PipelineClient {
   private autoTick: boolean;
   private tickMs: number;
 
-  private listeners = new Map<string, Set<(job: Job | null) => void>>();
+  /**
+   * Fast, because a mock stage lasts four to sixteen seconds and its bar is
+   * worked out from the clock: how often a screen reads it is how smooth it
+   * looks. Nothing leaves the browser, so the only cost is arithmetic.
+   */
+  readonly pollMs = 250;
+
   private last = new Map<string, string>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private audio = new Map<string, string>();
@@ -135,12 +141,19 @@ export class MockPipelineClient implements PipelineClient {
 
   async createJob(file: File, { onProgress, signal }: UploadOptions = {}): Promise<Job> {
     const check = checkClip(file);
-    if (!check.ok) throw new JobError(`Not a clip we take: ${check.problem}`);
+    if (!check.ok) throw new ClipRejected(check.problem);
     if (!this.key()) throw new JobError('Sign in first');
+
+    // Probed before the upload, as the real client does, so that a clip the
+    // pipeline would turn away is turned away here too. Development that only
+    // ever sees clips of the right length is development that never meets this.
+    const probed = (await this.probe?.(file).catch(() => null)) ?? null;
+    const tooLongOrShort = checkDuration(probed);
+    if (tooLongOrShort) throw new ClipRejected(tooLongOrShort);
 
     const started = this.now();
     await fakeUpload(this.uploadMs(file.size), onProgress, signal);
-    const durationSec = (await this.probe?.(file).catch(() => null)) ?? guessDuration(file.size, check.kind);
+    const durationSec = probed ?? guessDuration(file.size, check.kind);
 
     const seed = hash(file.name + file.size);
     const { stems, waveform } = mockStems(seed, this.nextMix ?? BAND_MIX);
@@ -167,20 +180,6 @@ export class MockPipelineClient implements PipelineClient {
   async getJob(id: string): Promise<Job | null> {
     const rec = await this.find(id);
     return rec ? this.derive(rec) : null;
-  }
-
-  subscribe(id: string, listener: (job: Job | null) => void): () => void {
-    let set = this.listeners.get(id);
-    if (!set) this.listeners.set(id, (set = new Set()));
-    set.add(listener);
-    void this.getJob(id).then((job) => {
-      if (set!.has(listener)) listener(job);
-    });
-    this.ensureTicking();
-    return () => {
-      set!.delete(listener);
-      if (set!.size === 0) this.listeners.delete(id);
-    };
   }
 
   async listStems(jobId: string): Promise<Stem[]> {
@@ -216,7 +215,14 @@ export class MockPipelineClient implements PipelineClient {
 
   // ---- Clock ----
 
-  /** Works out every job's state now, tells subscribers and the Library what changed. */
+  /**
+   * Works out every job's state now and writes what changed into the Library.
+   *
+   * The screens do not come through here. They read getJob on React Query's
+   * interval, which derives the same state from the same clock, so the only
+   * reason this loop exists is the Library: its cards have to keep moving while
+   * the learner is looking at a different screen entirely.
+   */
   tick() {
     const recs = this.readAll();
     let running = false;
@@ -227,9 +233,8 @@ export class MockPipelineClient implements PipelineClient {
       if (this.last.get(job.id) === json) continue;
       this.last.set(job.id, json);
       this.library?.upsert(lessonFromJob(job, stemsOf(rec, job), this.durations));
-      this.listeners.get(job.id)?.forEach((l) => l(job));
     }
-    if (!running && this.listeners.size === 0) this.stopTicking();
+    if (!running) this.stopTicking();
   }
 
   private ensureTicking() {
@@ -345,14 +350,19 @@ export class MockPipelineClient implements PipelineClient {
 /** Ticks progress from 0 to 1 over `ms`, or rejects with AbortError when aborted. */
 function fakeUpload(ms: number, onProgress?: (f: number) => void, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    // Declared up here because abort() can run before the interval is set, on a
+    // signal that was already aborted when this was called. Reading `timer` in
+    // that order is a ReferenceError, which the upload screen would then show as
+    // a failed upload rather than a cancelled one.
+    let timer: ReturnType<typeof setInterval> | undefined;
     const abort = () => {
-      clearInterval(timer);
+      if (timer !== undefined) clearInterval(timer);
       reject(new DOMException('Upload cancelled', 'AbortError'));
     };
     if (signal?.aborted) return abort();
     const start = Date.now();
     onProgress?.(0);
-    const timer = setInterval(() => {
+    timer = setInterval(() => {
       const f = Math.min(1, (Date.now() - start) / Math.max(1, ms));
       onProgress?.(f);
       if (f >= 1) {

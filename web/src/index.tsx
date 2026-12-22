@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
@@ -8,6 +9,7 @@ import { LibraryProvider } from './lib/library/context';
 import { createPipelineClient } from './lib/pipeline';
 import { PipelineProvider } from './lib/pipeline/context';
 import { RouterProvider } from './lib/router';
+import { queryClientOptions } from './lib/queryClient';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/library.css';
@@ -22,17 +24,22 @@ if (rootEl) {
   const auth = createAuthClient();
   const library = createLibraryStore(auth);
   const pipeline = createPipelineClient(auth, library);
-  createRoot(rootEl).render(
-    <StrictMode>
-      <RouterProvider>
-        <AuthProvider client={auth}>
-          <LibraryProvider store={library}>
-            <PipelineProvider client={pipeline}>
-              <App devTools={import.meta.env.DEV} />
-            </PipelineProvider>
-          </LibraryProvider>
-        </AuthProvider>
-      </RouterProvider>
-    </StrictMode>,
-  );
+  const queries = new QueryClient(queryClientOptions);
+  void auth.ready().then(() => {
+    createRoot(rootEl).render(
+      <StrictMode>
+        <QueryClientProvider client={queries}>
+          <RouterProvider>
+            <AuthProvider client={auth}>
+              <LibraryProvider store={library}>
+                <PipelineProvider client={pipeline}>
+                  <App devTools={import.meta.env.DEV} />
+                </PipelineProvider>
+              </LibraryProvider>
+            </AuthProvider>
+          </RouterProvider>
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+  });
 }

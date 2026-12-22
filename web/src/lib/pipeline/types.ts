@@ -5,8 +5,8 @@
 //
 // - createJob uploads the file to the media bucket with progress, then inserts
 //   a row in public.jobs and starts the pipeline.
-// - getJob reads the row; subscribe polls it, or listens on Supabase realtime,
-//   and calls back with every change.
+// - getJob reads the row. React Query polls it (see ./context.tsx); the client
+//   itself holds no subscriptions.
 // - The row's status column maps onto the stages below: uploaded and extracting
 //   are "extract", separating is "separate", awaiting_pick is "pick",
 //   transcribing and arranging are the last two, ready is the end, and failed
@@ -96,8 +96,6 @@ export interface PipelineClient {
   createJob(file: File, options?: UploadOptions): Promise<Job>;
   /** The job, or null if there is none with that id for this learner. */
   getJob(id: string): Promise<Job | null>;
-  /** Calls back with the job now and on every change. Returns an unsubscribe. */
-  subscribe(id: string, listener: (job: Job | null) => void): () => void;
   /** The parts found, once the split is done. Empty before that. */
   listStems(jobId: string): Promise<Stem[]>;
   /** A URL the browser can play for one stem. */
@@ -106,6 +104,16 @@ export interface PipelineClient {
   pickStem(jobId: string, stemId: string): Promise<void>;
   /** Runs a failed stage again from its input. */
   retryStage(jobId: string, stage: WorkStage): Promise<void>;
+  /**
+   * How often a running job is worth re-reading, in milliseconds. Left to
+   * ./context.tsx when a client has no view on it.
+   *
+   * The two clients differ by more than taste. The mock works a job's state out
+   * from the clock, so how often it is read is how smooth its bars look. The
+   * real one reads a row that changes a handful of times in a minute, where the
+   * same rate would be a lot of queries to watch nothing happen.
+   */
+  readonly pollMs?: number;
 }
 
 export function stageOf(job: Job, id: StageId): StageState {

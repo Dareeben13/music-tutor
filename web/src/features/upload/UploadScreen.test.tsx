@@ -36,6 +36,31 @@ describe('Home and upload', () => {
     expect(screen.getByRole('button', { name: 'Choose another file' })).toBeTruthy();
   });
 
+  test('a clip too long to teach says so instead of blaming the connection', async () => {
+    // The length cannot be known at the drop, only once the browser has loaded
+    // the clip's metadata, so this refusal arrives after the zone has accepted
+    // the file. It still has to read as a refusal and not as a failed upload.
+    const client = signedIn();
+    const library = new MockLibraryStore({ storage: window.localStorage, auth: client });
+    const pipeline = new MockPipelineClient({
+      storage: window.localStorage,
+      auth: client,
+      library,
+      durations: TEST_DURATIONS,
+      uploadMs: () => 20,
+      autoTick: false,
+      probeDuration: async () => 7 * 60,
+    });
+    renderApp('/upload', client, library, pipeline);
+
+    await act(async () => drop(file('long_set.mp4', 40 * MB, 'video/mp4')));
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('That clip is too long')).toBeTruthy();
+    expect(within(alert).getByText(/up to 5 minutes at a time/)).toBeTruthy();
+    // Nothing to retry: the clip is the problem, so the only way on is another one.
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
   test('too big, empty, and more than one file each say so', () => {
     renderApp('/upload', signedIn());
     pick(file('long_gig.mov', 612 * MB));

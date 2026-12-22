@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { processingPath } from '../../app/routes';
 import { useReportScreenState } from '../../app/screenState';
 import { levelName } from '../../lib/levels';
-import { useJob, usePipeline, useStems } from '../../lib/pipeline/context';
+import { useJob, usePickStem, usePipeline, useStems } from '../../lib/pipeline/context';
 import {
   PART_DESCRIPTION,
   SOURCE_FINGER,
@@ -50,6 +50,7 @@ const stripExt = (name: string) => name.replace(/\.[^.]+$/, '');
 
 function Picker({ job, parts }: { job: Job; parts: PickerParts }) {
   const client = usePipeline();
+  const pickStem = usePickStem();
   const { navigate } = useRouter();
   const player = useStemPlayer(client, job.id);
   const [selected, setSelected] = useState<string | null>(() => defaultPick(parts, job.pickedStemId));
@@ -81,7 +82,7 @@ function Picker({ job, parts }: { job: Job; parts: PickerParts }) {
     setSending(true);
     setError(false);
     try {
-      await client.pickStem(job.id, selected);
+      await pickStem(job.id, selected);
       navigate(processingPath(job.id));
     } catch {
       setSending(false);

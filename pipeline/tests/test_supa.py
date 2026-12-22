@@ -75,7 +75,11 @@ class TestCreateJob:
     def test_the_new_job_starts_as_uploaded(self):
         handler = recorder(httpx.Response(201, json=[ROW]))
         build(handler).create_job(
-            job_id=JOB, user_id=USER, title="clip.mp4", source_path=ROW["source_path"]
+            job_id=JOB,
+            user_id=USER,
+            title="clip.mp4",
+            source_path=ROW["source_path"],
+            size_bytes=12_000_000,
         )
         sent = json.loads(handler.seen[0].content)
         assert sent == [
@@ -84,9 +88,18 @@ class TestCreateJob:
                 "user_id": USER,
                 "title": "clip.mp4",
                 "source_path": ROW["source_path"],
+                "size_bytes": 12_000_000,
                 "status": "uploaded",
             }
         ]
+
+    def test_a_job_with_no_size_still_writes_the_column(self):
+        """Explicitly null, not absent: a row is easier to read than a diff."""
+        handler = recorder(httpx.Response(201, json=[ROW]))
+        build(handler).create_job(
+            job_id=JOB, user_id=USER, title="clip.mp4", source_path=ROW["source_path"]
+        )
+        assert json.loads(handler.seen[0].content)[0]["size_bytes"] is None
 
     def test_a_write_that_returns_no_row_is_an_error(self):
         with pytest.raises(SupabaseError):

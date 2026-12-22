@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { PATHS, lessonPath, partsPath } from '../../app/routes';
 import { useReportScreenState } from '../../app/screenState';
 import { clipLength } from '../../lib/library/time';
-import { useJob, usePipeline, useStems } from '../../lib/pipeline/context';
+import { useJob, useRetryStage, useStems } from '../../lib/pipeline/context';
 import { arrangeParts, SOURCE_FINGER } from '../../lib/pipeline/parts';
 import { stageOf, type Job, type Source, type Stem } from '../../lib/pipeline/types';
 import { Link } from '../../lib/router';
@@ -80,7 +80,7 @@ export function Chevron() {
 }
 
 function StageRow({ job, row, stems }: { job: Job; row: Row; stems: Stem[] | undefined }) {
-  const client = usePipeline();
+  const retryStage = useRetryStage();
   const [retrying, setRetrying] = useState(false);
   const s = stageOf(job, row);
   const detail = rowDetail(job, row, stems);
@@ -89,7 +89,7 @@ function StageRow({ job, row, stems }: { job: Job; row: Row; stems: Stem[] | und
     if (row === 'upload') return;
     setRetrying(true);
     try {
-      await client.retryStage(job.id, row);
+      await retryStage(job.id, row);
     } finally {
       setRetrying(false);
     }

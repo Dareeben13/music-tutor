@@ -1,15 +1,20 @@
-"""Modal app: GPU pipeline functions plus the FastAPI web endpoints.
+"""Modal app: GPU pipeline functions plus the web API that fronts them.
 
-`modal serve musictutor/app.py` gives temporary endpoints that disappear on
-Ctrl-C. `modal deploy musictutor/app.py` makes them permanent. Either way the
+`modal serve musictutor/app.py` gives a temporary URL that disappears on
+Ctrl-C. `modal deploy musictutor/app.py` makes it permanent. Either way the
 endpoints that do work want the caller's Supabase access token, which
 musictutor.auth checks.
 
+The endpoints themselves live in musictutor.api, as a plain FastAPI app, so
+they can be tested without Modal. This module is the Modal half: the images,
+the secrets, the functions that need a GPU, and the one call that mounts the
+API.
+
 An upload takes three steps, because the file itself never passes through here:
 
-  1. POST create_job    names the job and says where to put the file
+  1. POST /create_job    names the job and says where to put the file
   2. the browser uploads straight to Supabase storage, with its own session
-  3. POST start_job     checks the file arrived, then spawns extraction
+  3. POST /start_job     checks the file arrived, then spawns extraction
 
 Routing the video through Modal would mean paying for the bytes twice and
 holding a request open for the length of an upload. The browser already has a
@@ -20,15 +25,11 @@ choose is the path, which is why step 1 exists.
 import logging
 import subprocess
 import tempfile
-import uuid
 from pathlib import Path, PurePosixPath
 
 import modal
-from fastapi import HTTPException, status
-from pydantic import BaseModel, Field
 
 from musictutor import media, storage
-from musictutor.auth import CurrentUser
 from musictutor.supa import MediaTooLarge, Supabase, SupabaseError
 
 logger = logging.getLogger(__name__)
@@ -36,15 +37,16 @@ logger = logging.getLogger(__name__)
 app = modal.App("music-tutor")
 
 # The web endpoints read SUPABASE_URL from this to find the project's JWKS, and
-# SUPABASE_SERVICE_KEY to write job rows on a signed-in user's behalf.
+# SUPABASE_SERVICE_KEY to write job rows on a signed-in user's behalf. The same
+# secret carries WEB_ORIGINS, which is the CORS allowlist in musictutor.api.
 supabase_secret = modal.Secret.from_name("supabase")
 
-# Every container imports this module, and this module imports musictutor.auth,
-# which imports both of these. So they belong in every image, even one that
+# Every container imports this module, and this module imports musictutor.api,
+# which imports all of these. So they belong in every image, even one that
 # serves no endpoint. Next to torch they cost nothing.
 #
 # add_local_python_source then ships the rest of the package. Without it Modal
-# uploads this file on its own and `import musictutor.auth` fails on startup.
+# uploads this file on its own and `import musictutor.api` fails on startup.
 SHARED_PACKAGES = ("fastapi>=0.115", "pyjwt[crypto]>=2.9", "httpx>=0.27")
 
 # Image for GPU pipeline stages. Demucs pulls in torch.
@@ -80,101 +82,20 @@ api_image = (
 )
 
 
-class CreateJobRequest(BaseModel):
-    """What the browser knows before it uploads: the name of the file."""
-
-    filename: str = Field(min_length=1, max_length=255)
-
-
-class StartJobRequest(BaseModel):
-    job_id: str = Field(min_length=1, max_length=64)
-
-
 @app.function(image=api_image, secrets=[supabase_secret])
-@modal.fastapi_endpoint(method="POST", docs=True)
-def create_job(body: CreateJobRequest, user: CurrentUser) -> dict:
-    """Open a job and hand back the one path its upload may go to.
+@modal.asgi_app()
+def api():
+    """The whole web API under one hostname.
 
-    The id is minted here rather than by the table default, so the row and the
-    storage path agree from the first write. The caller contributes a file
-    extension and nothing else.
+    Built here rather than at import time because `extract_audio.spawn` and
+    `separate_stems_demo.remote` only mean anything inside a running app.
     """
-    try:
-        suffix = storage.suffix_for(body.filename)
-    except storage.UnsupportedMedia as exc:
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc)
-        ) from exc
+    from musictutor.api import build_api
 
-    job_id = str(uuid.uuid4())
-    path = storage.source_path(user.id, job_id, suffix)
-
-    supabase = Supabase.from_env()
-    try:
-        supabase.create_job(
-            job_id=job_id,
-            user_id=user.id,
-            # Shown on the Library card. Trimmed to the name itself, because a
-            # browser is free to send a whole path and nobody wants to read one.
-            title=PurePosixPath(body.filename.strip()).name[:200],
-            source_path=path,
-        )
-    finally:
-        supabase.close()
-
-    return {
-        "job_id": job_id,
-        "bucket": storage.BUCKET,
-        "path": path,
-        "max_seconds": media.MAX_SECONDS,
-    }
-
-
-@app.function(image=api_image, secrets=[supabase_secret])
-@modal.fastapi_endpoint(method="POST", docs=True)
-def start_job(body: StartJobRequest, user: CurrentUser) -> dict:
-    """Confirm the upload landed, then start pulling audio out of it."""
-    if not storage.is_id(body.job_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such job.")
-
-    supabase = Supabase.from_env()
-    try:
-        job = supabase.get_job(body.job_id)
-
-        # One answer for "no such job" and for "not yours". A different answer
-        # for the second would turn this endpoint into a way of asking which
-        # job ids exist.
-        if job is None or job.get("user_id") != user.id:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such job.")
-
-        if job.get("status") != "uploaded":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"This job is already {job.get('status')}.",
-            )
-
-        source = job.get("source_path") or ""
-        if not storage.owned_by(source, user.id):
-            logger.error("job %s points at %r, which is not the owner's", body.job_id, source)
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT, detail="This job is not startable."
-            )
-
-        if not supabase.exists(source):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="The upload has not arrived yet.",
-            )
-
-        # spawn, not remote: the caller gets an answer now and watches the job
-        # row for the rest. A request that blocked for the length of a GPU stage
-        # is one a phone on a train would drop halfway through.
-        extract_audio.spawn(body.job_id)
-        supabase.update_job(body.job_id, status="extracting")
-    finally:
-        supabase.close()
-
-    return {"job_id": body.job_id, "status": "extracting"}
+    return build_api(
+        start_extraction=extract_audio.spawn,
+        run_demo=separate_stems_demo.remote,
+    )
 
 
 @app.function(image=media_image, secrets=[supabase_secret], timeout=900, max_containers=4)
@@ -289,21 +210,3 @@ def separate_stems_demo() -> dict:
         "device": device,
         "cuda_device_name": torch.cuda.get_device_name(0) if device == "cuda" else None,
     }
-
-
-@app.function(image=api_image, secrets=[supabase_secret])
-@modal.fastapi_endpoint(method="POST", docs=True)
-def demo_job(user: CurrentUser) -> dict:
-    """Trigger the hello-world GPU job and wait for its result.
-
-    Signed-in callers only, because this starts a GPU.
-    """
-    result = separate_stems_demo.remote()
-    return {"status": "ok", "user_id": user.id, "result": result}
-
-
-@app.function(image=api_image)
-@modal.fastapi_endpoint(method="GET")
-def health() -> dict:
-    """Open on purpose: a fixed string, no work, nothing about the project."""
-    return {"status": "ok", "app": "music-tutor"}

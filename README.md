@@ -25,10 +25,20 @@ Needs a Modal account and `pip install modal && modal setup` once.
 cd pipeline
 pip install -e ".[dev]"
 modal run musictutor/app.py::separate_stems_demo   # one-off GPU hello world
-modal serve musictutor/app.py                      # temporary endpoints, torn down on Ctrl-C
+modal serve musictutor/app.py                      # temporary API, torn down on Ctrl-C
 ```
 
-Secrets live in Modal, not in files: `modal secret create supabase SUPABASE_URL=... SUPABASE_SERVICE_KEY=...` and the same pattern for `anthropic`. The Supabase service key is labelled "Secret key" in the dashboard and starts with `sb_secret_`.
+`modal serve` prints a URL ending `-music-tutor-api-dev.modal.run`. Put it in
+`web/.env.local` as `PUBLIC_API_BASE_URL` and the web app starts talking to a
+real pipeline instead of the mock. It is a new URL each run, so it goes back in
+the file each time; `modal deploy` is the version that keeps its name.
+
+All the endpoints sit under that one URL as paths, `/health`, `/create_job`,
+`/start_job`. They are a single FastAPI app (`musictutor/api.py`) rather than
+one Modal function each, because a function each means a hostname each, and the
+browser needs CORS configured anyway.
+
+Secrets live in Modal, not in files: `modal secret create supabase SUPABASE_URL=... SUPABASE_SERVICE_KEY=... WEB_ORIGINS=...` and the same pattern for `anthropic`. The Supabase service key is labelled "Secret key" in the dashboard and starts with `sb_secret_`. `WEB_ORIGINS` is the comma-separated list of origins the browser may call from, and it can be left out until the web app is hosted: unset, it allows the dev server on `localhost:3000`.
 
 ## Signing in
 
@@ -73,6 +83,30 @@ account. `health` is open on purpose: it returns a fixed string and does no work
 Signing in is not a rate limit. The GPU function is capped at two containers so
 one account cannot start an unbounded row of T4s, but per-user request limits
 are still open (DAR-25).
+
+## How an upload travels
+
+The clip never passes through Modal. Routing it there would mean paying for the
+bytes twice and holding a request open for the length of an upload, so instead:
+
+1. `POST /create_job` writes the job row and hands back the one storage path its
+   upload may go to. The browser contributes a filename and a size, nothing else.
+2. The browser uploads straight to Supabase storage with its own session. The
+   storage policies compare the first folder of the path against `auth.uid()`,
+   so the path is not a naming convention, it is the access rule.
+3. `POST /start_job` checks the file arrived, then starts extraction detached
+   and answers immediately. Everything after that is written to the job row.
+
+The web app reads that row directly, on a poll, and works out the stage bars
+from `status` and `updated_at` (`web/src/lib/pipeline/fromRow.ts`). The bars
+between stages are estimates and say so in the code; nothing decides anything on
+them, and a stage is finished only when the row says it is.
+
+Uploads are the one thing in the web app not using ky. Progress events need
+XMLHttpRequest: ky can report them, but only where the browser supports request
+streams, which Safari and Firefox do not. On an iPhone every browser is Safari
+underneath, and a phone upload is the normal case here, so the bytes go through
+XHR and everything else goes through ky.
 
 ## Checks
 

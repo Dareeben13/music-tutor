@@ -1,0 +1,204 @@
+"""The web API the browser talks to: one FastAPI app, one URL.
+
+Kept apart from `musictutor.app` so it can be exercised with FastAPI's own
+TestClient, without Modal and without a GPU. The two things here that only
+Modal can do, starting a detached function, arrive as arguments.
+
+Why one app rather than a handful of `@modal.fastapi_endpoint` functions: Modal
+gives each of those its own hostname, `workspace--app-function.modal.run`, so
+the browser would need a URL per endpoint and `modal serve` would hand out a
+fresh set of them every run. One ASGI app means one `PUBLIC_API_BASE_URL` with
+paths under it, which is what web/.env.local has room for, and it means CORS is
+configured once instead of per endpoint.
+
+CORS matters more than it looks. The browser calls this from another origin on
+every request, so without the headers below every call dies at the preflight,
+before any of the auth in `musictutor.auth` is reached.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import uuid
+from collections.abc import Callable
+from pathlib import PurePosixPath
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from musictutor import media, storage
+from musictutor.auth import CurrentUser
+from musictutor.supa import MAX_DOWNLOAD_BYTES, Supabase
+
+logger = logging.getLogger(__name__)
+
+# Where the web app is served from. The dev server's two spellings of localhost
+# are here because a browser treats them as different origins, and people type
+# both. Production origins come from WEB_ORIGINS on the Modal secret.
+DEFAULT_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
+
+
+def allowed_origins() -> list[str]:
+    """Origins the browser may call this API from.
+
+    A wildcard would work, because these endpoints authenticate with a bearer
+    header and not a cookie, so there is no ambient authority for another site
+    to borrow. It is still not what ships: naming the origins means a page
+    somebody else put up cannot quietly drive a learner's account from their
+    browser, and the cost of keeping the list is one environment variable.
+    """
+    configured = os.environ.get("WEB_ORIGINS", "")
+    origins = [o.strip() for o in configured.split(",") if o.strip()]
+    return origins or list(DEFAULT_ORIGINS)
+
+
+class CreateJobRequest(BaseModel):
+    """What the browser knows before it uploads: the file's name and size."""
+
+    filename: str = Field(min_length=1, max_length=255)
+    # Advisory, and treated as such. It decides whether to refuse a job before
+    # anyone waits out the upload, which is the whole reason it is sent. What it
+    # cannot do is prove the file's size, so `extract_audio` still measures the
+    # bytes it actually downloads.
+    size_bytes: int = Field(ge=1, le=MAX_DOWNLOAD_BYTES)
+
+
+class StartJobRequest(BaseModel):
+    job_id: str = Field(min_length=1, max_length=64)
+
+
+def build_api(
+    *,
+    start_extraction: Callable[[str], Any],
+    run_demo: Callable[[], Any],
+    supabase: Callable[[], Supabase] = Supabase.from_env,
+) -> FastAPI:
+    """The API, with the Modal-only pieces passed in.
+
+    `start_extraction` starts the extract stage and returns without waiting;
+    `run_demo` runs the hello-world GPU job and waits. In the Modal app these
+    are `extract_audio.spawn` and `separate_stems_demo.remote`. In a test they
+    are whatever the test wants to watch being called.
+    """
+    api = FastAPI(title="Music Tutor API", docs_url="/docs")
+    api.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins(),
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["authorization", "content-type"],
+        # No cookies anywhere in this design, so the browser must not be told
+        # to send any. The access token travels in the Authorization header.
+        allow_credentials=False,
+        max_age=600,
+    )
+
+    @api.get("/health")
+    def health() -> dict:
+        """Open on purpose: a fixed string, no work, nothing about the project."""
+        return {"status": "ok", "app": "music-tutor"}
+
+    @api.post("/create_job")
+    def create_job(body: CreateJobRequest, user: CurrentUser) -> dict:
+        """Open a job and hand back the one path its upload may go to.
+
+        The id is minted here rather than by the table default, so the row and
+        the storage path agree from the first write. The caller contributes a
+        file extension and nothing else.
+        """
+        try:
+            suffix = storage.suffix_for(body.filename)
+        except storage.UnsupportedMedia as exc:
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc)
+            ) from exc
+
+        job_id = str(uuid.uuid4())
+        path = storage.source_path(user.id, job_id, suffix)
+
+        client = supabase()
+        try:
+            client.create_job(
+                job_id=job_id,
+                user_id=user.id,
+                # Shown on the Library card. Trimmed to the name itself, because
+                # a browser is free to send a whole path and nobody wants to
+                # read one.
+                title=PurePosixPath(body.filename.strip()).name[:200],
+                source_path=path,
+                size_bytes=body.size_bytes,
+            )
+        finally:
+            client.close()
+
+        return {
+            "job_id": job_id,
+            "bucket": storage.BUCKET,
+            "path": path,
+            "min_seconds": media.MIN_SECONDS,
+            "max_seconds": media.MAX_SECONDS,
+        }
+
+    @api.post("/start_job")
+    def start_job(body: StartJobRequest, user: CurrentUser) -> dict:
+        """Confirm the upload landed, then start pulling audio out of it."""
+        if not storage.is_id(body.job_id):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="No such job."
+            )
+
+        client = supabase()
+        try:
+            job = client.get_job(body.job_id)
+
+            # One answer for "no such job" and for "not yours". A different
+            # answer for the second would turn this endpoint into a way of
+            # asking which job ids exist.
+            if job is None or job.get("user_id") != user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="No such job."
+                )
+
+            if job.get("status") != "uploaded":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"This job is already {job.get('status')}.",
+                )
+
+            source = job.get("source_path") or ""
+            if not storage.owned_by(source, user.id):
+                logger.error(
+                    "job %s points at %r, which is not the owner's", body.job_id, source
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This job is not startable.",
+                )
+
+            if not client.exists(source):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="The upload has not arrived yet.",
+                )
+
+            # Detached: the caller gets an answer now and watches the job row
+            # for the rest. A request that blocked for the length of a GPU stage
+            # is one a phone on a train would drop halfway through.
+            start_extraction(body.job_id)
+            client.update_job(body.job_id, status="extracting")
+        finally:
+            client.close()
+
+        return {"job_id": body.job_id, "status": "extracting"}
+
+    @api.post("/demo_job")
+    def demo_job(user: CurrentUser) -> dict:
+        """Trigger the hello-world GPU job and wait for its result.
+
+        Signed-in callers only, because this starts a GPU.
+        """
+        return {"status": "ok", "user_id": user.id, "result": run_demo()}
+
+    return api

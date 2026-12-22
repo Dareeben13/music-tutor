@@ -8,6 +8,7 @@ import { usePipeline } from '../../lib/pipeline/context';
 import { Link, useRouter } from '../../lib/router';
 import {
   ACCEPT_ATTR,
+  ClipRejected,
   FORMATS_LABEL,
   MAX_UPLOAD_BYTES,
   checkSelection,
@@ -100,7 +101,14 @@ export function UploadScreen({ devState }: { devState?: UploadDevState }) {
     } catch (e) {
       if (upload.current !== ctrl) return;
       upload.current = null;
-      setZone((e as Error).name === 'AbortError' ? { kind: 'idle' } : { kind: 'failed', file });
+      // Three different endings. A clip turned away for what it is reads the
+      // same as one the drop zone refused, because it is the same refusal: the
+      // length is simply not known until the browser has loaded its metadata.
+      // Only a clip that failed on the way up is worth offering to retry, and a
+      // cancelled one goes quietly back to an empty zone.
+      if (e instanceof ClipRejected) setZone({ kind: 'rejected', problem: e.problem, file });
+      else if ((e as Error).name === 'AbortError') setZone({ kind: 'idle' });
+      else setZone({ kind: 'failed', file });
     }
   }
 

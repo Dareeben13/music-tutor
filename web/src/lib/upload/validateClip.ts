@@ -4,9 +4,24 @@
 
 /**
  * The largest file we take. 500 MB is the number on the "Home and upload"
- * board, and it holds about five minutes of phone video at 1080p.
+ * board, and it holds about five minutes of phone video at 1080p. The pipeline
+ * caps its download at the same figure (MAX_DOWNLOAD_BYTES in supa.py), so
+ * nothing gets through here only to be refused after the upload.
  */
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+
+/**
+ * How long a clip may run. The same two numbers as MIN_SECONDS and MAX_SECONDS
+ * in pipeline/musictutor/media.py, which is where they are enforced: extraction
+ * measures the file and fails the job for anything outside them.
+ *
+ * They are repeated here so a learner finds out before the upload rather than
+ * after it. A browser can read most clips' length from their metadata in a few
+ * milliseconds, and when it cannot (some .mov and .m4a files) the check is
+ * skipped and the pipeline has the last word.
+ */
+export const MIN_CLIP_SECONDS = 5;
+export const MAX_CLIP_SECONDS = 300;
 
 export type ClipKind = 'video' | 'audio';
 
@@ -31,9 +46,27 @@ export const FORMATS_LABEL = 'MP4, MOV, WEBM, MP3, M4A or WAV';
 
 export type ClipFile = Pick<File, 'name' | 'size' | 'type'>;
 
-export type ClipProblem = 'type' | 'size' | 'empty' | 'count';
+export type ClipProblem = 'type' | 'size' | 'empty' | 'count' | 'short' | 'long';
 
 export type ClipCheck = { ok: true; kind: ClipKind } | { ok: false; problem: ClipProblem };
+
+/**
+ * Thrown when a clip is turned away after the drop zone has already taken it,
+ * which is where the length check happens: reading a clip's length needs the
+ * browser to load its metadata, and that is not something a drop handler can
+ * wait for.
+ *
+ * It carries the problem rather than a message so the screen shows the same
+ * words as any other refusal, instead of "the upload stopped".
+ */
+export class ClipRejected extends Error {
+  readonly problem: ClipProblem;
+  constructor(problem: ClipProblem) {
+    super(`Clip refused: ${problem}`);
+    this.name = 'ClipRejected';
+    this.problem = problem;
+  }
+}
 
 export function extensionOf(name: string): string {
   const dot = name.lastIndexOf('.');
@@ -56,11 +89,36 @@ export function checkClip(file: ClipFile): ClipCheck {
   return { ok: true, kind: accepted.kind };
 }
 
+/**
+ * Whether a filename or a storage path names a video or a song.
+ *
+ * Video is the fallback, because an extension this does not know came from the
+ * pipeline's longer list (it takes .flac and .mkv among others) and the answer
+ * decides nothing more than a word on a card.
+ */
+export function kindOf(name: string): ClipKind {
+  return ACCEPTED[extensionOf(name)]?.kind ?? 'video';
+}
+
 /** A drop or a pick: one clip at a time. */
 export function checkSelection(files: ArrayLike<ClipFile>): ClipCheck & { file?: ClipFile } {
   if (files.length !== 1) return { ok: false, problem: 'count' };
   const file = files[0];
   return { ...checkClip(file), file };
+}
+
+/**
+ * Whether a clip's length is one we can work with, or null if it is fine.
+ *
+ * A browser that could not read the length passes null, and gets null back: an
+ * unknown length is not a reason to refuse, it is a reason to let the pipeline
+ * decide.
+ */
+export function checkDuration(seconds: number | null): ClipProblem | null {
+  if (seconds === null || !Number.isFinite(seconds)) return null;
+  if (seconds < MIN_CLIP_SECONDS) return 'short';
+  if (seconds > MAX_CLIP_SECONDS) return 'long';
+  return null;
 }
 
 /** 12_400_000 → "12.4 MB"; under 1 MB shows KB. */
@@ -90,5 +148,15 @@ export function problemText(problem: ClipProblem, file?: ClipFile): { title: str
       return { title: 'That file is empty', body: `${file?.name ?? 'It'} has nothing in it. Try saving it again, or pick another clip.` };
     case 'count':
       return { title: 'One clip at a time', body: 'Drop a single video or song. You can add the next one after this.' };
+    case 'short':
+      return {
+        title: 'That clip is too short',
+        body: `${file?.name ?? 'It'} runs under ${MIN_CLIP_SECONDS} seconds. There isn’t enough playing in it to build a lesson from.`,
+      };
+    case 'long':
+      return {
+        title: 'That clip is too long',
+        body: `We can take up to ${MAX_CLIP_SECONDS / 60} minutes at a time. Trim it to the part you want to learn and try again.`,
+      };
   }
 }

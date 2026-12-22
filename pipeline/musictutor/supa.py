@@ -24,10 +24,16 @@ import httpx
 
 from musictutor.storage import BUCKET
 
-# Enough for five minutes of phone video with room to spare. A cap belongs here
-# as well as in the bucket settings, because this is the side that pays for the
-# bytes: a container streaming something enormous burns time nobody authorised.
-MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
+# The same 500 MB the upload screen turns files away at, in
+# web/src/lib/upload/validateClip.ts. These two have to agree: a browser that
+# accepts a file this side later refuses means somebody waits out a whole
+# upload to be told no, which is the worst place to find out. Five minutes of
+# 1080p phone video is most of this.
+#
+# A cap belongs here as well as in the bucket settings, because this is the
+# side that pays for the bytes: a container streaming something enormous burns
+# time nobody authorised.
+MAX_DOWNLOAD_BYTES = 500 * 1024 * 1024
 
 DEFAULT_TIMEOUT = httpx.Timeout(30.0, read=300.0)
 
@@ -111,18 +117,32 @@ class Supabase:
 
     # Jobs ---------------------------------------------------------------
 
-    def create_job(self, *, job_id: str, user_id: str, title: str, source_path: str) -> dict:
+    def create_job(
+        self,
+        *,
+        job_id: str,
+        user_id: str,
+        title: str,
+        source_path: str,
+        size_bytes: int | None = None,
+    ) -> dict:
         """Insert one job, already knowing where its upload will land.
 
         The id is chosen here rather than by the table default so that the path
         can go in on the same insert. A job without a `source_path` would be a
         row nobody could finish.
+
+        `size_bytes` is what the browser said the file weighs. It is stored so
+        the processing and Library screens can show it after a reload, when the
+        File object that knew it is long gone. Nothing trusts it for a decision
+        that matters.
         """
         row = {
             "id": job_id,
             "user_id": user_id,
             "title": title,
             "source_path": source_path,
+            "size_bytes": size_bytes,
             "status": "uploaded",
         }
         response = self._request(

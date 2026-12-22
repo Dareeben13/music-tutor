@@ -4,7 +4,7 @@ import { MockAuthClient } from '../auth/mock';
 import { MockLibraryStore } from '../library/mock';
 import type { Durations } from './machine';
 import { FOUR_PARTS_MIX, MockPipelineClient } from './mock';
-import { stageOf, type Job } from './types';
+import { stageOf } from './types';
 
 const D: Durations = { extract: 1_000, separate: 4_000, transcribe: 2_000, arrange: 1_000 };
 
@@ -53,15 +53,17 @@ describe('MockPipelineClient', () => {
     ctrl.abort();
     await expect(p).rejects.toMatchObject({ name: 'AbortError' });
     expect(await library.list()).toEqual([]);
-    await expect(client.createJob(sized('notes.pdf', 1000))).rejects.toThrow(/Not a clip/);
+    // The same refusal the real client gives, so the screen shows the same
+    // words whichever one it is talking to.
+    await expect(client.createJob(sized('notes.pdf', 1000))).rejects.toMatchObject({
+      name: 'ClipRejected',
+      problem: 'type',
+    });
   });
 
-  test('subscribers hear each change, and the Library follows the job', async () => {
+  test('each read sees the job further along, and the Library follows it', async () => {
     const { client, library, advance } = setup();
     const job = await client.createJob(sized('gig.mov', 5_000_000));
-    const heard: Job[] = [];
-    const stop = client.subscribe(job.id, (j) => j && heard.push(j));
-    await Promise.resolve();
 
     client.tick();
     expect((await library.get(job.id))?.status).toBe('processing');
@@ -69,12 +71,13 @@ describe('MockPipelineClient', () => {
 
     advance(2_000);
     client.tick();
-    expect(last(heard).stages.find((s) => s.id === 'separate')!.status).toBe('active');
+    const splitting = await client.getJob(job.id);
+    expect(splitting!.stages.find((s) => s.id === 'separate')!.status).toBe('active');
     expect(await library.get(job.id)).toMatchObject({ status: 'processing', stage: 'separating' });
 
     advance(4_000);
     client.tick();
-    expect(last(heard).status).toBe('needs-pick');
+    expect((await client.getJob(job.id))!.status).toBe('needs-pick');
     const ready = await library.get(job.id);
     expect(ready?.status).toBe('ready');
     // Vocals came back near-silent, so the card counts four parts.
@@ -83,19 +86,18 @@ describe('MockPipelineClient', () => {
     const stems = await client.listStems(job.id);
     expect(stems.map((s) => s.source)).toEqual(['guitar', 'bass', 'other', 'vocals', 'drums']);
     await client.pickStem(job.id, 'bass');
-    expect(last(heard).pickedStemId).toBe('bass');
+    expect((await client.getJob(job.id))!.pickedStemId).toBe('bass');
     expect(await library.get(job.id)).toMatchObject({ status: 'processing', stage: 'notes' });
 
     advance(3_001);
     client.tick();
-    expect(last(heard).status).toBe('ready');
+    expect((await client.getJob(job.id))!.status).toBe('ready');
     expect(await library.get(job.id)).toMatchObject({ status: 'in-progress', part: { name: 'Bass line, on guitar', instrument: 'bass' }, phrasesCleared: 0 });
 
-    const count = heard.length;
-    stop();
+    // Nothing left to move: the loop that keeps the Library fed stops itself.
     advance(1_000);
     client.tick();
-    expect(heard.length).toBe(count);
+    expect((await client.getJob(job.id))!.status).toBe('ready');
   });
 
   test('told to fail, it stops at that stage; a retry carries on', async () => {
