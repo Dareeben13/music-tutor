@@ -93,16 +93,37 @@ gpu_image = (
 # docs stop at 3.11, and the onnx runtime it uses had not moved to numpy 2 when
 # the spike ran. Pinned here because this is the combination that produced the
 # transcriptions the decision in docs/dar3-transcription-spike.md was made from.
+#
+# Basic Pitch's dependencies are written out rather than asked for, because the
+# one thing we do not want is the one it asks for. On Linux at Python 3.11 its
+# metadata requires tensorflow<2.15.1, and it then chooses a backend by whichever
+# one imports first:
+#
+#     if TF_PRESENT: ... elif CT_PRESENT: ... elif TFLITE_PRESENT: ... elif ONNX_PRESENT:
+#
+# So installing `basic-pitch[onnx]` gets both runtimes and runs the wrong one.
+# Uninstalling tensorflow afterwards would fix the choice and still leave it in
+# the layer, which is most of what the cold start is spent pulling, so it never
+# goes in. The list below is this version's own Requires-Dist, from the wheel's
+# METADATA, with the tensorflow line dropped and the platform-specific lines
+# left out. That is why the version is pinned: a bump has to be deliberate
+# enough to read them again. See DAR-32.
 transcribe_image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("ffmpeg")
     .pip_install(
         "numpy<2",
-        "basic-pitch[onnx]",
+        "librosa>=0.8.0",
+        "mir-eval>=0.6",
+        "pretty-midi>=0.2.9",
+        "resampy>=0.2.2,<0.4.3",
+        "scikit-learn",
+        "scipy>=1.4.1",
+        "typing-extensions",
         "onnxruntime",
-        "pretty_midi",
         *SHARED_PACKAGES,
     )
+    .run_commands("python -m pip install --no-deps basic-pitch==0.4.0")
     .add_local_python_source("musictutor")
 )
 
