@@ -1,7 +1,6 @@
-// The sign-in screens talk only to this interface. The mock in ./mock.ts backs
-// it today; a Supabase magic-link client can replace it without touching the
-// screens (signInWithOtp for sendMagicLink, the redirect URL for
-// completeSignIn, an edge function for redeemInviteCode).
+// The sign-in screens talk only to this interface. Two clients implement it:
+// SupabaseAuthClient in ./supabase.ts for real magic-link sign-in, and
+// MockAuthClient in ./mock.ts for the design board and the tests.
 
 export type Session = {
   email: string;
@@ -23,6 +22,13 @@ export type SendOptions = {
 };
 
 export interface AuthClient {
+  /**
+   * Resolves once any stored session has been read, so the first render already
+   * knows who is signed in. Without it a signed-in person landing on /library
+   * is bounced to the sign-in screen and then back, because resolveRoute sees a
+   * null session. Call it before mounting the app.
+   */
+  ready(): Promise<void>;
   /** Emails a one-time sign-in link. Resolves once the email is on its way. */
   sendMagicLink(email: string, options?: SendOptions): Promise<void>;
   /** Checks an invite code typed by hand. */
@@ -32,6 +38,11 @@ export interface AuthClient {
   /** Marks first run as done for the signed-in person. */
   finishOnboarding(): Promise<void>;
   getSession(): Session | null;
+  /**
+   * A bearer token the pipeline will accept, refreshed if it had expired, or
+   * null when nobody is signed in. Every call to the Modal API needs one.
+   */
+  accessToken(): Promise<string | null>;
   signOut(): Promise<void>;
 }
 

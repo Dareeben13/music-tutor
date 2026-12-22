@@ -30,6 +30,31 @@ modal serve musictutor/app.py                      # temporary endpoints, torn d
 
 Secrets live in Modal, not in files: `modal secret create supabase SUPABASE_URL=... SUPABASE_SERVICE_KEY=...` and the same pattern for `anthropic`. The Supabase service key is labelled "Secret key" in the dashboard and starts with `sb_secret_`.
 
+## Signing in
+
+Supabase Auth emails a one-time link. There are no passwords. The link lands on
+`/auth/callback` with the tokens in the URL fragment, which the app reads once
+and then wipes from the address bar.
+
+Two things have to be set in the Supabase dashboard, under Authentication, or
+every link comes back as expired:
+
+* **Site URL**: where the link should land, `http://localhost:3000` while you
+  develop.
+* **Redirect URLs**: add every origin you sign in from, including the deployed
+  one. Supabase refuses to redirect anywhere not on this list.
+
+While the beta is closed, turn off **Allow new users to sign up** and add testers
+by email. The invite code on the sign-in screen is a speed bump, not a gate: the
+bundle is public, so anybody can read the code out of it.
+
+With no `PUBLIC_SUPABASE_URL` set, a development build falls back to a mock
+sign-in client that accepts any email, which is how the dev state bar reaches
+every designed screen. `PUBLIC_AUTH_MOCK=1` asks for the mock even with a
+project configured, for working on the screens without waiting on an email each
+time. A production build refuses to start with no project, and ignores
+`PUBLIC_AUTH_MOCK`, because a mock sign-in is a front door with no lock on it.
+
 ## Who can call the endpoints
 
 Every endpoint that does work wants the signed-in user's Supabase access token:
@@ -64,5 +89,6 @@ The shared services are already running, so this only applies to a fresh environ
 
 * Point at a Supabase project and apply every file in `supabase/migrations/` in order.
 * Copy `.env.example` to `web/.env.local` and fill in the project URL and publishable key.
+* Set the Site URL and Redirect URLs for sign-in, as above.
 * Run `modal setup`, then create the `supabase` secret above.
 * Set the `anthropic` secret before starting the tutor tickets.

@@ -36,7 +36,14 @@ export function FirstRunScreen({ initialStep = 'level' }: { initialStep?: FirstR
 
   const finishLevel = async () => {
     writePreferences(prefs);
-    await client.finishOnboarding();
+    try {
+      await client.finishOnboarding();
+    } catch (e) {
+      // The level is saved and the session already counts as onboarded, so the
+      // only cost of a failed write is being asked again on the next sign-in.
+      // Not worth stopping somebody on a screen they have finished.
+      console.warn('[auth] Could not record first run as done', e);
+    }
     refresh();
     setStep('ready');
   };

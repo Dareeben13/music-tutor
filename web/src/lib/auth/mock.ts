@@ -18,6 +18,7 @@ import {
 
 export const MOCK_INVITE_CODE = 'K7Q2MX';
 export const EXPIRED_TOKEN = 'expired';
+export const MOCK_ACCESS_TOKEN = 'mock-access-token';
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -60,6 +61,9 @@ export class MockAuthClient implements AuthClient {
     if (p) this.storage.setItem(PENDING_KEY, JSON.stringify(p));
     else this.storage.removeItem(PENDING_KEY);
   }
+
+  // Nothing to wait for: the session is already in storage.
+  async ready(): Promise<void> {}
 
   async sendMagicLink(email: string): Promise<void> {
     this.counter += 1;
@@ -122,6 +126,14 @@ export class MockAuthClient implements AuthClient {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * A stand-in bearer token. The pipeline rejects it, which is the point: a
+   * mock sign-in should not look to the caller like it can reach the API.
+   */
+  async accessToken(): Promise<string | null> {
+    return this.getSession() ? MOCK_ACCESS_TOKEN : null;
   }
 
   async signOut(): Promise<void> {

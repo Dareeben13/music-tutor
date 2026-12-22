@@ -13,6 +13,10 @@ import './styles/app.css';
 import './styles/library.css';
 import './styles/flow.css';
 
+// Wait for the stored session before the first render. resolveRoute decides
+// where a path goes from the session, so rendering early sends a signed-in
+// person to the sign-in screen for a frame and then back again.
+
 const rootEl = document.getElementById('root');
 if (rootEl) {
   const auth = createAuthClient();
