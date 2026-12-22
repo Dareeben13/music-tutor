@@ -1,6 +1,7 @@
 import { describe, expect, test } from '@rstest/core';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { MockAuthClient } from '../../lib/auth/mock';
+import { MockLibraryStore } from '../../lib/library/mock';
 import { renderApp } from '../../test/renderApp';
 
 function signedIn(email = 'sam@example.com') {
@@ -9,11 +10,23 @@ function signedIn(email = 'sam@example.com') {
   return client;
 }
 
+/**
+ * A signed-in learner whose Library already holds the design board's six
+ * lessons. A real one starts empty, so the tests about cards, filters and
+ * navigation have to put something there first.
+ */
+function withSamples(client = signedIn()) {
+  const library = new MockLibraryStore({ storage: window.localStorage, auth: client });
+  library.devReplace(library.devSamples());
+  return { client, library };
+}
+
 const cardTitles = () => screen.queryAllByRole('article').map((a) => within(a).getByRole('heading').textContent);
 
 describe('Library screen', () => {
   test('shows the header, intro and every sample card, in board order', async () => {
-    renderApp('/library', signedIn());
+    const { client, library } = withSamples();
+    renderApp('/library', client, library);
     expect(await screen.findByRole('heading', { level: 1, name: 'Your lessons' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Home' })).toBeTruthy();
@@ -31,7 +44,8 @@ describe('Library screen', () => {
   });
 
   test('filter chips show counts and narrow the cards', async () => {
-    renderApp('/library', signedIn());
+    const { client, library } = withSamples();
+    renderApp('/library', client, library);
     const all = await screen.findByRole('button', { name: 'All 6' });
     expect(all.getAttribute('aria-pressed')).toBe('true');
 
@@ -48,7 +62,8 @@ describe('Library screen', () => {
   });
 
   test('each card opens the right screen', async () => {
-    renderApp('/library', signedIn());
+    const { client, library } = withSamples();
+    renderApp('/library', client, library);
     fireEvent.click(await screen.findByRole('link', { name: 'Pick a part of coffee_shop_cover.mp4' }));
     expect(window.location.pathname).toBe('/lessons/coffee-shop/parts');
     expect(await screen.findByRole('heading', { name: 'Which part do you want to learn?' })).toBeTruthy();
@@ -73,10 +88,8 @@ describe('Library screen', () => {
   });
 
   test('an empty library says so and has no filters', async () => {
-    const client = signedIn();
-    const { library } = renderApp('/library', client);
-    library.devReplace([]);
-    fireEvent.click(await screen.findByRole('link', { name: 'Library' }));
+    // What a new learner sees. Nothing is seeded, so this needs no setup.
+    renderApp('/library', signedIn());
     expect(await screen.findByText(/Nothing here yet\. Upload a clip/)).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Upload a clip' })).toBeTruthy();

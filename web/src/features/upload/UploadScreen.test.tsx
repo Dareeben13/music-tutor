@@ -120,10 +120,18 @@ describe('Home and upload', () => {
   });
 
   test('Library and first run both lead here', async () => {
+    // An empty Library is what a new learner has, and its only way forward.
     renderApp('/library', signedIn());
     fireEvent.click(await screen.findByRole('link', { name: 'Upload a clip' }));
     expect(screen.getByRole('heading', { name: 'What do you want to learn next?' })).toBeTruthy();
-    // The most recently practised lesson waits under the drop zone.
+  });
+
+  test('the most recently practised lesson waits under the drop zone', async () => {
+    const client = signedIn();
+    const library = new MockLibraryStore({ storage: window.localStorage, auth: client });
+    library.devReplace(library.devSamples());
+    renderApp('/upload', client, library);
+
     expect(await screen.findByRole('region', { name: 'Continue your lesson' })).toBeTruthy();
     expect(screen.getByText('ig_solo_screenrec · Lead guitar')).toBeTruthy();
   });

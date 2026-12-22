@@ -4,10 +4,15 @@ import type { Lesson, LibraryStore, Waveform } from './types';
 // A stand-in for the lessons API, for development and tests.
 //
 // Lessons live in storage under one key per signed-in email, so each tester
-// keeps their own Library across reloads and browser restarts. The first time
-// a tester opens the Library it is filled with the design board's six sample
-// lessons, dated relative to that moment and saved, so their "when" lines age
-// normally afterwards.
+// keeps their own Library across reloads and browser restarts.
+//
+// A new learner's Library is empty, and the empty state is what they see. It
+// used to be filled with the design board's six sample lessons, which was
+// useful while the screens were being built against a board and misleading as
+// soon as the pipeline became real: a Library of clips nobody uploaded, none of
+// which can be opened. The samples are still here, because the screens are
+// still worth looking at with something in them, but now only `devSamples` and
+// the tests ask for them.
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -68,7 +73,8 @@ export class MockLibraryStore implements LibraryStore {
     if (key) this.storage.setItem(key, JSON.stringify(lessons));
   }
 
-  /** Dev only: the board's sample lessons, dated from now. */
+  /** Dev only: the board's sample lessons, dated from now. Nothing seeds
+   * these any more; the dev bar puts them in when somebody asks for them. */
   devSamples(): Lesson[] {
     return sampleLessons(this.now());
   }
@@ -82,16 +88,16 @@ export class MockLibraryStore implements LibraryStore {
     const key = this.key();
     if (!key) return [];
     const raw = this.storage.getItem(key);
-    if (raw !== null) {
-      try {
-        return JSON.parse(raw) as Lesson[];
-      } catch {
-        // Fall through and reseed a corrupt entry.
-      }
+    if (raw === null) return [];
+    try {
+      return JSON.parse(raw) as Lesson[];
+    } catch {
+      // An entry that will not parse is one nobody can repair from here, and a
+      // Library that throws is a page that does not load at all. Empty is the
+      // honest reading of "whatever was in here is unreadable", and the next
+      // write replaces it.
+      return [];
     }
-    const seeded = sampleLessons(this.now());
-    this.storage.setItem(key, JSON.stringify(seeded));
-    return seeded;
   }
 }
 

@@ -19,19 +19,25 @@ describe('MockLibraryStore', () => {
     expect(storage.getItem('tutor.mock.library:sam@example.com')).toBeNull();
   });
 
-  test('a learner starts with the six sample lessons', async () => {
-    const { auth, store } = setup();
+  test('a new learner starts with nothing', async () => {
+    // Not six sample clips they never uploaded and cannot open. The empty
+    // state is the first thing a real learner should see.
+    const { auth, store, storage } = setup();
     auth.devSignIn('sam@example.com', true);
-    const lessons = await store.list();
-    expect(lessons.map((l) => l.status)).toEqual(['in-progress', 'in-progress', 'ready', 'processing', 'cleared', 'cleared']);
-    expect((await store.get('coffee-shop'))?.title).toBe('coffee_shop_cover.mp4');
-    expect(await store.get('nope')).toBeNull();
+
+    expect(await store.list()).toEqual([]);
+    expect(await store.get('coffee-shop')).toBeNull();
+    // Reading an empty Library writes nothing, so the next visit is still the
+    // first one and the dates a sample would be given are still honest.
+    expect(storage.getItem('tutor.mock.library:sam@example.com')).toBeNull();
   });
 
-  test('lessons survive a restart, with their dates kept rather than reseeded', async () => {
+  test('lessons survive a restart, with their dates kept', async () => {
     const { storage, auth, store } = setup();
     auth.devSignIn('sam@example.com', true);
+    store.devReplace(store.devSamples());
     const first = await store.list();
+    expect(first.length).toBe(6);
 
     // A new browser session two days later, same storage.
     const later = new MockLibraryStore({
@@ -45,27 +51,29 @@ describe('MockLibraryStore', () => {
   test('each learner has their own library', async () => {
     const { auth, store } = setup();
     auth.devSignIn('sam@example.com', true);
-    store.devReplace([]);
-    expect(await store.list()).toEqual([]);
-
-    auth.devSignIn('ada@example.com', true);
+    store.devReplace(store.devSamples());
     expect((await store.list()).length).toBe(6);
 
-    auth.devSignIn('Sam@Example.com', true);
+    auth.devSignIn('ada@example.com', true);
     expect(await store.list()).toEqual([]);
+
+    auth.devSignIn('Sam@Example.com', true);
+    expect((await store.list()).length).toBe(6);
   });
 
-  test('a corrupt entry is reseeded instead of breaking the page', async () => {
+  test('an entry that will not parse reads as empty instead of breaking the page', async () => {
     const { storage, auth, store } = setup();
     auth.devSignIn('sam@example.com', true);
     storage.setItem('tutor.mock.library:sam@example.com', '{not json');
-    expect((await store.list()).length).toBe(6);
+    expect(await store.list()).toEqual([]);
   });
 
-  test('sample dates are relative to the first visit', async () => {
+  test('the samples the dev bar puts in are dated from now', async () => {
     const now = Date.UTC(2026, 11, 16, 15);
     const { auth, store } = setup(() => now);
     auth.devSignIn('sam@example.com', true);
+    store.devReplace(store.devSamples());
+
     const igSolo = await store.get('ig-solo');
     expect(igSolo?.status === 'in-progress' && Date.parse(igSolo.practisedAt)).toBe(now - DAY);
   });
