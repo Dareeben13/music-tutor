@@ -16,6 +16,7 @@ function row(overrides: Partial<JobRow> = {}): JobRow {
     stem_paths: null,
     picked_stem: null,
     transcription: null,
+    arrangement: null,
     error: null,
     duration_sec: '48.00',
     size_bytes: '12400000',
@@ -74,8 +75,8 @@ describe('jobFromRow', () => {
   });
 
   test('a job with its notes is waiting, not working', () => {
-    // There is no arranger yet, so this is where a real job stops. A bar that
-    // crept along would be claiming a stage is running when none is.
+    // Queued for the arranger, the way `extracted` is queued for a GPU. A bar
+    // that crept along would be claiming a stage is running when none is.
     const job = jobFromRow(row({ status: 'transcribed' }), { now: NOW });
 
     expect(statuses(row({ status: 'transcribed' }))).toEqual({
@@ -251,6 +252,25 @@ describe('a stage that stopped without saying so', () => {
     expect(job.failedStage).toBe('separate');
   });
 
+  test('a job that has its notes and never got arranged is stuck too', () => {
+    // The same failure as `extracted`, one stage from the end. Until DAR-10
+    // there was nothing for a job here to be waiting for, so it sat at
+    // `transcribed` forever and the screen promised a lesson that was never
+    // coming. Now it is a stage that can die, so it is a stage worth watching.
+    const job = jobFromRow(
+      stuck({
+        status: 'transcribed',
+        stem_paths: { guitar: stemRow('g.wav') },
+        picked_stem: 'guitar',
+        transcription: { note_count: 324 },
+      }),
+      { now: NOW + 600_000 },
+    );
+
+    expect(job.status).toBe('failed');
+    expect(job.failedStage).toBe('arrange');
+  });
+
   test('waiting on a person is not being stuck', () => {
     // A clip can sit on the picker for a week without anything being wrong.
     const job = jobFromRow(
@@ -262,9 +282,12 @@ describe('a stage that stopped without saying so', () => {
   });
 
   test('a finished job never goes stale', () => {
-    const job = jobFromRow(row({ status: 'transcribed' }), { now: NOW + 7 * 24 * 3600_000 });
+    // `ready` is the end of the line. It used to be `transcribed`, which was
+    // only the end because there was no arranger; now that is a stage waiting
+    // to run and a job sitting there for a week is one that never started.
+    const job = jobFromRow(row({ status: 'ready' }), { now: NOW + 7 * 24 * 3600_000 });
 
-    expect(job.status).toBe('running');
+    expect(job.status).toBe('ready');
   });
 
   test('a longer clip is given longer before it counts as dead', () => {

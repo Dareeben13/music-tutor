@@ -95,6 +95,18 @@ def midi_path(user_id: str, job_id: str) -> str:
     return f"{job_prefix(user_id, job_id)}/notes.mid"
 
 
+def tab_path(user_id: str, job_id: str) -> str:
+    """The arrangement: every note with a string and a fret on it (DAR-10).
+
+    Beside notes.json rather than inside it. The two answer different questions
+    and a correction to either re-runs a different stage: editing a note is a
+    new arrangement, changing the tuning is a new arrangement, and neither is a
+    new transcription. Keeping them apart is what lets the arranger run again
+    without the model running again.
+    """
+    return f"{job_prefix(user_id, job_id)}/tab.json"
+
+
 def owned_by(path: str, user_id: str) -> bool:
     """True if `path` sits in `user_id`'s folder.
 

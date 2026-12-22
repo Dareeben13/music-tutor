@@ -112,6 +112,7 @@ def build_api(
     start_extraction: Callable[[str], Any],
     start_separation: Callable[[str], Any],
     start_transcription: Callable[[str], Any],
+    start_arrangement: Callable[[str], Any],
     supabase: Callable[[], Supabase] = Supabase.from_env,
 ) -> FastAPI:
     """The API, with the Modal-only pieces passed in.
@@ -120,11 +121,11 @@ def build_api(
     Modal app they are the functions' `.spawn`; in a test they are whatever the
     test wants to watch being called.
 
-    In the ordinary run of things the API starts two of the three: extraction
-    after an upload, transcription after a pick, and separation starts itself
-    when extraction finishes. Separation is here because `/retry_job` can start
-    any stage, being the one endpoint that exists for when the ordinary run of
-    things did not happen.
+    In the ordinary run of things the API starts two of the four: extraction
+    after an upload and transcription after a pick. The other two start
+    themselves, each spawned by the stage before it. They are here because
+    `/retry_job` can start any stage, being the one endpoint that exists for
+    when the ordinary run of things did not happen.
     """
     api = FastAPI(title="Music Tutor API", docs_url="/docs")
     api.add_middleware(
@@ -301,7 +302,15 @@ def build_api(
         "extract": start_extraction,
         "separate": start_separation,
         "transcribe": start_transcription,
+        "arrange": start_arrangement,
     }
+    # Checked here, at startup, rather than discovered by the one learner whose
+    # job needs the stage somebody forgot to wire up. `/retry_job` reads both of
+    # these by the same key, so a stage the recovery rules know about and this
+    # does not would be a 500 on the one request that exists to rescue a job.
+    assert starters.keys() == recovery.CLAIM_STATUS.keys(), (
+        "every stage recovery can name needs a way to start it"
+    )
 
     @api.post("/retry_job")
     def retry_job(body: RetryJobRequest, user: CurrentUser) -> dict:
@@ -353,14 +362,17 @@ def build_api(
 
             stage = recovery.next_stage(job)
             if stage is None:
+                # Two jobs have no stage to run and they want different answers.
+                # One is waiting on a person to choose a part, which is a thing
+                # the learner can act on; the other has been all the way
+                # through, which they can act on by opening it.
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="This clip is split and waiting for you to pick a part.",
-                )
-            if stage not in starters:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=f"There is no {stage} stage to run yet.",
+                    detail=(
+                        "This clip is split and waiting for you to pick a part."
+                        if not job.get("picked_stem")
+                        else "This clip has already been through every step."
+                    ),
                 )
             if body.stage is not None and body.stage != stage:
                 raise HTTPException(

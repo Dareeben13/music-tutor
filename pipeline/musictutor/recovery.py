@@ -67,8 +67,7 @@ def patience(duration_sec: float, stage: str) -> float:
 
 # Which stage a job in each status is waiting on. A status not in here is one
 # where nothing is supposed to be running: `awaiting_pick` waits on a person and
-# can sit for a week, `transcribed` has nowhere to go until there is an arranger,
-# and `ready` is finished.
+# can sit for a week, and `ready` is finished.
 #
 # The waiting statuses are in here with the stage that comes next, not the one
 # that just finished. `extracted` means a job has its audio and something should
@@ -80,6 +79,7 @@ WATCHED: Mapping[str, str] = {
     "extracted": "separate",
     "separating": "separate",
     "transcribing": "transcribe",
+    "transcribed": "arrange",
     "arranging": "arrange",
 }
 
@@ -90,21 +90,25 @@ WATCHED: Mapping[str, str] = {
 #
 # They are not all the status before the stage. `extract_audio` takes a job in
 # any state, because `start_job` has already decided; `separate_stems` claims
-# `extracted` and moves it on itself; `transcribe_stem` is handed a job already
-# moved on by `/pick_stem`, because a learner who has picked should not watch a
-# screen still asking them to pick.
+# `extracted` and moves it on itself, and `arrange_notes` claims `transcribed`
+# the same way; `transcribe_stem` is handed a job already moved on by
+# `/pick_stem`, because a learner who has picked should not watch a screen still
+# asking them to pick.
 CLAIM_STATUS: Mapping[str, str] = {
     "extract": "extracting",
     "separate": "extracted",
     "transcribe": "transcribing",
+    "arrange": "transcribed",
 }
 
 
 def next_stage(job: Mapping) -> str | None:
     """Which stage should run now, read from the outputs that exist.
 
-    None when nothing should: a job that has been split and not picked from is
-    waiting on a person, and no amount of retrying is going to choose a part.
+    None for the two jobs with nothing to run: one that has been split and not
+    picked from is waiting on a person, and no amount of retrying is going to
+    choose a part, and one with an arrangement has been all the way through.
+    The caller can tell those apart by whether a part was picked.
     """
     if not job.get("audio_path"):
         return "extract"
@@ -114,7 +118,9 @@ def next_stage(job: Mapping) -> str | None:
         return None
     if not job.get("transcription"):
         return "transcribe"
-    return "arrange"
+    if not job.get("arrangement"):
+        return "arrange"
+    return None
 
 
 def input_path(job: Mapping, stage: str) -> str:
@@ -131,6 +137,8 @@ def input_path(job: Mapping, stage: str) -> str:
         picked = job.get("picked_stem") or ""
         stem = (job.get("stem_paths") or {}).get(picked) or {}
         return stem.get("path") or ""
+    if stage == "arrange":
+        return (job.get("transcription") or {}).get("notes_path") or ""
     return ""
 
 

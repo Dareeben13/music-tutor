@@ -30,7 +30,7 @@ from pathlib import Path, PurePosixPath
 
 import modal
 
-from musictutor import media, separation, storage, transcription
+from musictutor import arrangement, media, separation, storage, transcription
 from musictutor.supa import MediaTooLarge, Supabase, SupabaseError
 
 logger = logging.getLogger(__name__)
@@ -159,6 +159,7 @@ def api():
         start_extraction=extract_audio.spawn,
         start_separation=separate_stems.spawn,
         start_transcription=transcribe_stem.spawn,
+        start_arrangement=arrange_notes.spawn,
     )
 
 
@@ -504,7 +505,12 @@ def transcribe_stem(job_id: str) -> dict:
             supabase.fail_job(job_id, "There are no notes to find in that part.")
             return {"job_id": job_id, "status": "failed", "reason": "no notes"}
 
+        # Written before the handoff, the same way extraction does it.
+        # `transcribed` means "has notes, waiting for an arranger", so a spawn
+        # that never happens leaves a job saying something true that the reaper
+        # can pick up again.
         supabase.update_job(job_id, status="transcribed", transcription=summary)
+        arrange_notes.spawn(job_id)
         return {"job_id": job_id, "status": "transcribed", **summary}
     finally:
         supabase.close()
@@ -548,3 +554,101 @@ def _transcribe(
         supabase.upload(midi_path, local_midi, "audio/midi")
 
         return transcription.summarise(notes, notes_path=notes_path, midi_path=midi_path)
+
+
+# On api_image on purpose. The arranger is a search over a list of numbers: no
+# model, no weights, nothing to download, and the same three packages the
+# endpoints already carry. Reusing their image means this stage adds no layer
+# to pull and starts as fast as anything here starts.
+#
+# Its own function rather than the tail of transcribe_stem, though, which costs
+# a second cold start for a few milliseconds of work. Three reasons, and the
+# third is the one that decides it: a stage that can be retried on its own is a
+# stage a learner can get unstuck without paying for the model again; the
+# screens already draw `arrange` as a stage of its own (DAR-12); and the
+# note-correction screen (DAR-18) exists to change notes and re-arrange them,
+# which must not mean transcribing the audio over again.
+@app.function(image=api_image, secrets=[supabase_secret], timeout=300, max_containers=4)
+def arrange_notes(job_id: str) -> dict:
+    """Turn one job's notes into somewhere to play them (DAR-10).
+
+    The last stage. When this writes `ready` there is a lesson to open.
+    """
+    supabase = Supabase.from_env()
+    try:
+        job = supabase.get_job(job_id)
+        if job is None:
+            logger.error("arrange_notes called for job %s, which does not exist", job_id)
+            return {"job_id": job_id, "status": "missing"}
+
+        # Claims the job the way separation does, so two containers cannot both
+        # write the same tab. Spawned by transcribe_stem, which leaves the row
+        # at `transcribed` precisely so there is a lock here to take.
+        if job.get("status") != "transcribed":
+            logger.warning("arrange_notes skipped job %s, which is %s", job_id, job.get("status"))
+            return {"job_id": job_id, "status": "skipped"}
+
+        notes_path = (job.get("transcription") or {}).get("notes_path") or ""
+        user_id = job.get("user_id") or ""
+        if not storage.owned_by(notes_path, user_id):
+            logger.error("job %s points at %r, which is not the owner's", job_id, notes_path)
+            supabase.fail_job(job_id, "The notes for this clip could not be read.")
+            return {"job_id": job_id, "status": "failed"}
+
+        supabase.update_job(job_id, status="arranging")
+
+        try:
+            summary = _arrange(supabase, job_id, notes_path, user_id, job.get("picked_stem") or "")
+        except Exception:
+            # Narrower than the GPU stages could get away with, and still broad.
+            # Everything here is this repository's own code over a JSON file, so
+            # an exception is a bug rather than a model having a bad day, and it
+            # still must not leave the row reading `arranging` for good.
+            logger.exception("arranging job %s failed", job_id)
+            supabase.fail_job(job_id, "Something went wrong working out the fingering.")
+            return {"job_id": job_id, "status": "failed"}
+
+        if not summary:
+            # Every note was below the low E or above the last fret, which on a
+            # guitar means the picked part is a bass or the clip is in a tuning
+            # we cannot read yet (DAR-30). Either way there is no tab in it.
+            supabase.fail_job(job_id, "None of these notes can be played on a guitar.")
+            return {"job_id": job_id, "status": "failed", "reason": "nothing playable"}
+
+        supabase.update_job(job_id, status="ready", arrangement=summary)
+        return {"job_id": job_id, "status": "ready", **summary}
+    finally:
+        supabase.close()
+
+
+def _arrange(
+    supabase: Supabase, job_id: str, notes_path: str, user_id: str, stem_name: str
+) -> dict:
+    """Read the notes, place them on the neck, store the tab.
+
+    Returns what the row should carry, or an empty dict when nothing in the
+    transcription can be played. In its own function so the temporary directory
+    is gone before the row is written, however this ends.
+    """
+    with tempfile.TemporaryDirectory() as workspace:
+        root = Path(workspace)
+        local_notes = root / "notes.json"
+        supabase.download(notes_path, local_notes)
+
+        transcribed = json.loads(local_notes.read_text(encoding="utf-8"))
+        placed, dropped, shifts = arrangement.arrange(transcribed.get("notes") or [])
+        if not placed:
+            return {}
+
+        local_tab = root / "tab.json"
+        local_tab.write_text(
+            json.dumps(
+                arrangement.document(placed, dropped, stem=stem_name, shifts=shifts)
+            ),
+            encoding="utf-8",
+        )
+
+        tab_path = storage.tab_path(user_id, job_id)
+        supabase.upload(tab_path, local_tab, "application/json")
+
+        return arrangement.summarise(placed, dropped, tab_path=tab_path, shifts=shifts)

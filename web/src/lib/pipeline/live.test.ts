@@ -28,6 +28,7 @@ function jobRow(overrides: Partial<JobRow> = {}): JobRow {
     stem_paths: null,
     picked_stem: null,
     transcription: null,
+    arrangement: null,
     error: null,
     duration_sec: null,
     size_bytes: '12000000',

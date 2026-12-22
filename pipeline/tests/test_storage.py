@@ -67,6 +67,7 @@ class TestPaths:
             storage.stem_path(USER, JOB, "guitar"),
             storage.notes_path(USER, JOB),
             storage.midi_path(USER, JOB),
+            storage.tab_path(USER, JOB),
         ):
             assert path.startswith(f"{USER}/")
 
@@ -86,14 +87,19 @@ class TestPaths:
         assert storage.notes_path(USER, JOB).endswith("/notes.json")
         assert storage.midi_path(USER, JOB).endswith("/notes.mid")
 
+    def test_the_tab_sits_beside_the_notes_rather_than_inside_them(self):
+        """Editing a note re-arranges and does not re-transcribe (DAR-10, DAR-18)."""
+        assert storage.tab_path(USER, JOB).endswith("/tab.json")
+
     def test_a_transcription_cannot_land_on_the_audio_or_a_stem(self):
         paths = {
             storage.audio_path(USER, JOB),
             storage.stem_path(USER, JOB, "guitar"),
             storage.notes_path(USER, JOB),
             storage.midi_path(USER, JOB),
+            storage.tab_path(USER, JOB),
         }
-        assert len(paths) == 4
+        assert len(paths) == 5
 
     def test_paths_refuse_ids_that_are_not_ids(self):
         with pytest.raises(ValueError):

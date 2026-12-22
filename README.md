@@ -115,6 +115,49 @@ correction screen and the tutor both read. The row keeps only their paths and a
 count: it is re-read every couple of seconds while a job runs, and a busy solo
 is a few hundred kilobytes of notes.
 
+Transcription then starts the arranger itself, which writes `tab.json` and
+leaves the job `ready`. That is the end of the pipeline.
+
+## Where the notes go on the neck
+
+A pitch is one number and a guitar sounds most pitches in four or five places,
+so `pipeline/musictutor/arrangement.py` is a search over a whole phrase rather
+than a rule applied per note. Choosing one note at a time cannot work: the cost
+of a spelling is paid by the notes after it, and the usual complaint about
+generated tabs is a hand left somewhere the next note cannot be reached from.
+
+The search is a dynamic program over hand positions, one position per event,
+paying for how far the hand moves and how little time it has to move in. Three
+things fall out of it:
+
+- An event whose notes are nothing but octaves of each other is a ghost. Basic
+  Pitch names the right pitch class in two registers at once on about 13% of
+  notes at the settings we use, and DAR-28 measured octave substitution at under
+  1%, so the quieter copy is almost never the real note. The pair goes in as one
+  thing to play and reachability picks the spelling. An event with more than one
+  pitch class is a chord and keeps its octaves: a bare E, its octave and its
+  double octave are three of the six notes of an open E major.
+- A note that slides a semitone or two into the next one is one pluck, and
+  Basic Pitch's own per-frame pitch contour is what says so. Those thresholds
+  are reasoned from its units and have not been scored against playing where the
+  bends are known, so the pass is set to fire rarely rather than often.
+- Every note it could not place is written into the file with a reason, rather
+  than quietly dropped. There are three: `octave_double` is the dedup working,
+  `out_of_range` is a note under the low E or past the last fret, and
+  `unreachable` is a chord with no string left for it.
+
+Standard tuning is assumed. Reading a capo or an alternate tuning off the
+uploader's own description is DAR-30, and until then a clip in drop D comes back
+with its lowest notes marked out of range, which at least says something
+happened. Rhythm is assumed too: nothing here quantises or estimates tempo, so
+the tab has onsets in seconds and no bars (DAR-11).
+
+The arranger runs in its own container on the API's image, which costs a second
+cold start for a few milliseconds of search. That is worth paying because a
+stage that retries on its own is one a learner can get unstuck without paying
+for the model again, and because the note-correction screen (DAR-18) exists to
+change notes and re-arrange them without transcribing the audio over.
+
 One limit lives outside the repository: the global file size limit under
 Storage settings in the Supabase dashboard. It is the only one that can
 actually stop an upload, and it has to be at least `MAX_UPLOAD_BYTES`

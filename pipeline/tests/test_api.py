@@ -64,6 +64,7 @@ class Harness:
     started: list[str]
     separated: list[str]
     transcribed: list[str]
+    arranged: list[str]
 
 
 def harness(**supabase_kwargs: Any) -> Harness:
@@ -71,16 +72,18 @@ def harness(**supabase_kwargs: Any) -> Harness:
     started: list[str] = []
     separated: list[str] = []
     transcribed: list[str] = []
+    arranged: list[str] = []
     api = build_api(
         start_extraction=started.append,
         start_separation=separated.append,
         start_transcription=transcribed.append,
+        start_arrangement=arranged.append,
         supabase=lambda: supabase,
     )
     api.dependency_overrides[require_user] = lambda: AuthedUser(
         id=USER, role="authenticated"
     )
-    return Harness(TestClient(api), supabase, started, separated, transcribed)
+    return Harness(TestClient(api), supabase, started, separated, transcribed, arranged)
 
 
 def ago(seconds: float) -> str:
@@ -125,6 +128,7 @@ def test_health_needs_no_token():
         start_extraction=lambda _: None,
         start_separation=lambda _: None,
         start_transcription=lambda _: None,
+        start_arrangement=lambda _: None,
     )
     assert TestClient(api).get("/health").json() == {"status": "ok", "app": "music-tutor"}
 
@@ -134,6 +138,7 @@ def test_health_says_nothing_about_the_project():
         start_extraction=lambda _: None,
         start_separation=lambda _: None,
         start_transcription=lambda _: None,
+        start_arrangement=lambda _: None,
     )
     body = TestClient(api).get("/health").text
     assert "supabase" not in body.lower()
@@ -359,6 +364,7 @@ def test_health_stays_open_and_the_rest_does_not():
         start_extraction=lambda _: None,
         start_separation=lambda _: None,
         start_transcription=lambda _: None,
+        start_arrangement=lambda _: None,
     )
     protected = routes_depending_on_require_user(api)
     assert protected == {"/create_job", "/start_job", "/pick_stem", "/retry_job"}
@@ -523,14 +529,53 @@ def test_retry_of_a_split_clip_asks_for_a_pick_instead():
     assert h.separated == [] and h.transcribed == []
 
 
-def test_retry_refuses_a_stage_that_is_not_built_yet():
+def test_retry_restarts_the_arranger_from_the_notes_it_already_has():
+    """The last stage, and the cheapest to run again: the notes are already in
+    storage, so this costs no model and no GPU."""
+    h = harness(
+        job=picked_job(
+            status="failed",
+            picked_stem="guitar",
+            transcription={"notes_path": storage.notes_path(USER, JOB), "note_count": 10},
+        )
+    )
+
+    response = retry(h.client)
+
+    assert response.status_code == 200
+    assert response.json()["stage"] == "arrange"
+    assert h.arranged == [JOB]
+    assert h.supabase.updates == [(JOB, {"status": "transcribed", "error": None})]
+
+
+def test_retry_will_not_arrange_a_job_whose_notes_went_missing():
+    """A transcription that names no file is one the arranger cannot read."""
     h = harness(job=picked_job(status="failed", picked_stem="guitar",
                                transcription={"note_count": 10}))
 
     response = retry(h.client)
 
     assert response.status_code == 409
-    assert "arrange" in response.json()["detail"]
+    assert h.arranged == []
+
+
+def test_retry_tells_a_finished_job_it_is_finished():
+    """Every stage has run, so there is nothing to re-run and the honest answer
+    says so rather than offering a pick that already happened."""
+    h = harness(
+        job=picked_job(
+            status="failed",
+            picked_stem="guitar",
+            transcription={"notes_path": storage.notes_path(USER, JOB)},
+            arrangement={"tab_path": storage.tab_path(USER, JOB)},
+        )
+    )
+
+    response = retry(h.client)
+
+    assert response.status_code == 409
+    assert "every step" in response.json()["detail"]
+    assert h.arranged == []
 
 
 def test_retry_refuses_the_browser_s_idea_when_the_row_disagrees():

@@ -73,15 +73,20 @@ def test_a_silent_stage_is_named():
     assert stalled_for(job(status="separating"), silent_seconds=10_000) == "separate"
 
 
-@pytest.mark.parametrize("status", ["awaiting_pick", "transcribed", "ready", "failed"])
+@pytest.mark.parametrize("status", ["awaiting_pick", "ready", "failed"])
 def test_a_job_that_is_not_working_never_stalls(status):
     """Waiting on a person is not being stuck, however long it goes on."""
     assert stalled_for(job(status=status), silent_seconds=10_000_000) is None
 
 
-def test_a_job_queued_for_a_stage_can_stall_too():
-    """`extracted` means something should have picked this up and did not."""
-    assert stalled_for(job(status="extracted"), silent_seconds=10_000) == "separate"
+@pytest.mark.parametrize(
+    ("status", "stage"), [("extracted", "separate"), ("transcribed", "arrange")]
+)
+def test_a_job_queued_for_a_stage_can_stall_too(status, stage):
+    """`extracted` means something should have picked this up and did not, and
+    `transcribed` is the same failure one stage later: both are a job sitting
+    with its input ready and nothing coming for it."""
+    assert stalled_for(job(status=status), silent_seconds=10_000) == stage
 
 
 def test_a_row_with_no_duration_still_gets_a_verdict():

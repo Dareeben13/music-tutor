@@ -33,6 +33,7 @@ export type JobRow = {
   stem_paths: Record<string, StemRow> | null;
   picked_stem: string | null;
   transcription: unknown | null;
+  arrangement: unknown | null;
   error: string | null;
   duration_sec: number | string | null;
   size_bytes: number | string | null;
@@ -42,7 +43,7 @@ export type JobRow = {
 
 /** The columns getJob and subscribe ask PostgREST for. */
 export const JOB_COLUMNS =
-  'id,status,title,source_path,audio_path,stem_paths,picked_stem,transcription,error,duration_sec,size_bytes,created_at,updated_at';
+  'id,status,title,source_path,audio_path,stem_paths,picked_stem,transcription,arrangement,error,duration_sec,size_bytes,created_at,updated_at';
 
 export function isRowStatus(value: string): value is RowStatus {
   return (ROW_STATUSES as readonly string[]).includes(value);
@@ -65,8 +66,9 @@ const POSITION: Record<Exclude<RowStatus, 'failed'>, { doneThrough: number; acti
   separating: { doneThrough: 1, active: 'separate' },
   awaiting_pick: { doneThrough: 2, active: 'pick' },
   transcribing: { doneThrough: 3, active: 'transcribe' },
-  // Has its notes, waiting for an arranger that does not exist yet (DAR-10).
-  // Like `extracted`, it is waiting rather than working, so no bar moves.
+  // Has its notes and is queued for the arranger, exactly as `extracted` has
+  // its audio and is queued for a GPU. Waiting rather than working, so no bar
+  // moves (DAR-10).
   transcribed: { doneThrough: 4, active: null },
   arranging: { doneThrough: 4, active: 'arrange' },
   ready: { doneThrough: 5, active: null },
@@ -94,6 +96,9 @@ export function stageSeconds(durationSec: number, stage: WorkStage): number {
       return 20 + clip / 8;
     case 'transcribe':
       return 8 + clip / 6;
+    // The search itself is milliseconds: 300-odd notes arrange in about 25 ms,
+    // measured. This is the container starting and one small file each way, and
+    // the image is the API's own so there is no layer to pull.
     case 'arrange':
       return 4;
   }
@@ -114,6 +119,7 @@ const WATCHED: Partial<Record<RowStatus, WorkStage>> = {
   extracted: 'separate',
   separating: 'separate',
   transcribing: 'transcribe',
+  transcribed: 'arrange',
   arranging: 'arrange',
 };
 
