@@ -660,6 +660,7 @@ def document(
     *,
     stem: str,
     shifts: int,
+    phrases: Sequence[Mapping] = (),
     tuning: Sequence[int] = TUNING,
     max_fret: int = MAX_FRET,
 ) -> dict:
@@ -673,6 +674,11 @@ def document(
     Basic Pitch's per-frame bend contour does not come through. The arranger has
     already read it and turned it into the one thing a tab can say, and it is
     the largest field in the transcription.
+
+    `phrases` comes from `musictutor.phrasing` and is where the lesson is, as
+    opposed to where the notes are. It rides in this file rather than a second
+    one because a phrase is a pair of indices into `notes` and is meaningless
+    without them: two files could disagree, and one cannot.
     """
     return {
         "model": MODEL,
@@ -682,6 +688,7 @@ def document(
         "shifts": shifts,
         "notes": list(placed),
         "dropped": list(dropped),
+        "phrases": list(phrases),
     }
 
 

@@ -55,6 +55,7 @@ async function openLesson() {
 
 const dots = () => screen.getAllByRole('button', { name: /fret, .* finger\./ });
 const card = () => screen.getByRole('heading', { level: 2 }).textContent ?? '';
+const chips = () => screen.getAllByRole('button', { name: /^Phrase \d+ of \d+, / });
 
 describe('Lesson player', () => {
   test('a finished clip opens on its fretboard, with the part and the note count', async () => {
@@ -246,5 +247,35 @@ describe('Looping a stretch', () => {
     // The length falls back to the tab's own end until the audio element says
     // how long it is, so the bar can be drawn before a byte has downloaded.
     expect(track.getAttribute('aria-valuetext')).toMatch(/^0:01 of 0:1\d$/);
+  });
+
+  test('the clip arrives split into phrases to work through (DAR-15)', async () => {
+    await openLesson();
+
+    expect(screen.getByRole('heading', { level: 3, name: /\d+ phrases/ })).toBeTruthy();
+    expect(chips().length).toBeGreaterThan(1);
+    // Exactly one of them says where to begin, or the advice is no advice.
+    expect(screen.getAllByText('Start here')).toHaveLength(1);
+  });
+
+  test('picking a phrase loops it and moves the playhead into it', async () => {
+    await openLesson();
+    const all = chips();
+    const later = all[all.length - 1];
+    fireEvent.click(later);
+
+    expect(screen.getByText(/^Looping /)).toBeTruthy();
+    // The playhead has to land in the phrase that was picked. Looping without
+    // moving leaves the learner watching a phrase they are not in.
+    expect(later.getAttribute('aria-current')).toBe('true');
+  });
+
+  test('the phrase being played says what is hard about it and how slowly to take it', async () => {
+    await openLesson();
+    fireEvent.click(chips()[0]);
+
+    const note = screen.getByRole('status');
+    expect(note.textContent).toMatch(/notes over [\d.]+ seconds/);
+    expect(note.textContent).toMatch(/(Practise it at about \d+% speed|Up to speed once you know it)/);
   });
 });

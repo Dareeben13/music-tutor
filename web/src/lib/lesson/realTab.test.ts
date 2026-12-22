@@ -2,6 +2,7 @@ import { describe, expect, test } from '@rstest/core';
 import real from '../../../../pipeline/tests/fixtures/tab.json';
 import { fretRange, parseTab, tabEnd } from './tab';
 import { neckFor } from './neck';
+import { phraseAt, phraseOf, startHere } from './phrase';
 import { handAt, indexAt, spotsAround, visibleNotes } from './timeline';
 
 // The one test that holds the two halves of the pipeline together: a tab file
@@ -63,5 +64,44 @@ describe('a tab from the arranger itself', () => {
 
     expect(bends.length).toBeGreaterThan(0);
     for (const note of bends) expect(note.bendSemitones).toBeGreaterThan(0);
+  });
+
+  test('the phrases the splitter wrote cover every note, once each', () => {
+    expect(tab.phrases.length).toBeGreaterThan(1);
+
+    const covered: number[] = [];
+    for (const phrase of tab.phrases) {
+      for (let i = phrase.first; i < phrase.first + phrase.count; i += 1) covered.push(i);
+    }
+    expect(covered).toEqual(tab.notes.map((_, i) => i));
+  });
+
+  test('the browser agrees with Python about which notes are in which phrase', () => {
+    // The whole point of the fixture. `first` and `count` are recomputed here
+    // from onsets rather than read, so these two numbers agreeing is the two
+    // languages agreeing about where the phrases are.
+    const written = (real as { phrases: { first: number; count: number }[] }).phrases;
+
+    expect(tab.phrases.map((p) => [p.first, p.count])).toEqual(
+      written.map((p) => [p.first, p.count]),
+    );
+  });
+
+  test('every note is inside the phrase the playhead is in when it sounds', () => {
+    for (let i = 0; i < tab.notes.length; i += 1) {
+      expect(phraseOf(tab.phrases, i)).toBe(phraseAt(tab.phrases, tab.notes[i].onset));
+    }
+  });
+
+  test('there is somewhere to start and something to say about it', () => {
+    const begin = startHere(tab.phrases);
+
+    expect(begin).toBeGreaterThanOrEqual(0);
+    for (const phrase of tab.phrases) {
+      expect(phrase.why.length).toBeGreaterThan(0);
+      expect(phrase.practiceTempo).toBeGreaterThan(0);
+      expect(phrase.practiceTempo).toBeLessThanOrEqual(1);
+      expect(['easy', 'moderate', 'hard']).toContain(phrase.band);
+    }
   });
 });

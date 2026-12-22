@@ -27,7 +27,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
-from musictutor import arrangement
+from musictutor import arrangement, phrasing
 
 STEP_SEC = 0.25
 NOTE_SEC = 0.22
@@ -102,11 +102,15 @@ def notes() -> list[dict]:
 
 def main() -> None:
     placed, dropped, shifts = arrangement.arrange(notes())
-    document = arrangement.document(placed, dropped, stem="guitar", shifts=shifts)
+    found = phrasing.phrases(placed)
+    document = arrangement.document(
+        placed, dropped, stem="guitar", shifts=shifts, phrases=found
+    )
     path = pathlib.Path(__file__).with_name("tab.json")
     path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n")
     reasons = sorted({n["reason"] for n in dropped})
     print(f"{len(placed)} notes, {len(dropped)} dropped {reasons}, {shifts} shifts -> {path}")
+    print(f"{len(found)} phrases: " + ", ".join(f"{p['count']}n {p['band']}" for p in found))
 
 
 if __name__ == "__main__":

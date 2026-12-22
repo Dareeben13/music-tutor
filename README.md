@@ -203,10 +203,47 @@ thing keeping them agreeing about the file. Regenerate it with
 `.venv/bin/python tests/fixtures/make_tab.py` from `pipeline/`.
 
 What is not here yet, and has its own tickets: the tempo control (DAR-14), the
-three practice rings and the per-phrase lesson plan (DAR-15, DAR-16), the tutor
-panel (DAR-17), correcting a wrong note (DAR-18) and the tab and sheet music
-views (DAR-11). The places they go are left empty rather than filled with
+three practice rings, the per-phrase lesson the tutor writes (DAR-16), the
+tutor panel (DAR-17), correcting a wrong note (DAR-18) and the tab and sheet
+music views (DAR-11). The places they go are left empty rather than filled with
 something that does not work.
+
+## Splitting a solo into phrases
+
+Handing a learner three hundred notes and a play button is handing them a tab.
+Teaching is handing them eight bars, saying what is hard about those eight bars
+and telling them which to start with, which is what
+`pipeline/musictutor/phrasing.py` produces (DAR-15).
+
+Three signals end a phrase, in descending order of how much they can be
+trusted. A rest, measured against the clip's own pace as well as an absolute
+floor, because a third of a second is a chasm in a sixteenth-note run and
+nothing at all in a slow blues. A turn, where a run that climbed for four notes
+starts falling, the top note belonging to the climb that reached it. And the
+hand moving five frets or more, which the arranger has already fought to avoid,
+so one that survived is there because the music demanded it.
+
+Bar lines are not among them, and the ticket asks for them. There are no bars:
+nothing estimates tempo or quantises yet, and inventing a downbeat to cut on
+would put every cut in the wrong place rather than some of them. That is
+DAR-11, and when it lands a bar line belongs above the turn and below the rest.
+
+Difficulty is a weighted sum of four things a guitarist would name if you asked
+them why a passage is hard: how fast it goes, how far it jumps, how far the
+hand stretches, and how much of it is bent rather than plucked. Speed is
+counted in events rather than notes, because a strummed chord is one pluck and
+counting its six notes separately read a chord as twenty-five notes a second.
+The weights are guesses in the same sense every number in the arranger is a
+guess, and they are named and in one place so a musician who says a rating is
+wrong is telling us which one to move.
+
+The phrases ride in `tab.json` rather than a file of their own, because a
+phrase is a pair of indices into the notes and two files could disagree where
+one cannot. The browser recomputes those indices from onsets anyway
+(`web/src/lib/lesson/phrase.ts`): the parser drops notes it cannot read, and
+one unreadable note would otherwise slide every phrase after it onto the wrong
+notes. `realTab.test.ts` checks the two sides still agree about which notes are
+in which phrase.
 
 ## When a stage stops without saying so
 

@@ -28,6 +28,8 @@ export type TabNote = {
   bendSemitones?: number;
 };
 
+import { readPhrases, type Phrase } from './phrase';
+
 /** A note the arranger could not place, kept so the player can say so. */
 export type DroppedNote = {
   pitch: number;
@@ -48,6 +50,8 @@ export type Tab = {
   /** In playing order: onset first, then high note to low within a chord. */
   notes: TabNote[];
   dropped: DroppedNote[];
+  /** The teachable chunks, in playing order. Empty on a tab written before DAR-15. */
+  phrases: Phrase[];
 };
 
 export class TabUnreadable extends Error {}
@@ -103,6 +107,9 @@ export function parseTab(raw: unknown): Tab {
     shifts: num(raw.shifts) ?? 0,
     notes,
     dropped,
+    // After the sort and the drops, because a phrase is handed the notes it
+    // ends up with rather than the ones the file hoped for.
+    phrases: readPhrases(raw, notes),
   };
 }
 

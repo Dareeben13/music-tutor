@@ -3,6 +3,7 @@ import { PATHS, processingPath } from '../../app/routes';
 import { pluck } from '../../lib/audio/pluck';
 import { loopAround, type Loop } from '../../lib/lesson/loop';
 import { neckFor } from '../../lib/lesson/neck';
+import { phraseAt, phraseLoop, startHere } from '../../lib/lesson/phrase';
 import { droppedReason } from '../../lib/lesson/describe';
 import { tabEnd } from '../../lib/lesson/tab';
 import { handAt, indexAt, nextIndex, prevIndex, struckWith } from '../../lib/lesson/timeline';
@@ -15,15 +16,17 @@ import { AppHeader } from '../shell/AppHeader';
 import { LessonStage } from './LessonStage';
 import { LoopBar } from './LoopBar';
 import { NoteCard } from './NoteCard';
+import { PhraseStrip } from './PhraseStrip';
 import { useLessonAudio } from './useLessonAudio';
 
 // The lesson player (DAR-13): the arranger's tab, on a fretboard, in time with
 // the part the learner picked.
 //
-// What is here is the stage and the loop. The three practice rings, the tempo
-// control, the tutor panel and the note corrections all hang off this screen
-// and belong to their own tickets (DAR-14 to DAR-18), so the places they go
-// are left empty rather than filled with something that does not work yet.
+// What is here is the stage, the loop and the phrases (DAR-15). The three
+// practice rings, the tempo control, the tutor panel and the note corrections
+// all hang off this screen and belong to their own tickets (DAR-14, DAR-16 to
+// DAR-18), so the places they go are left empty rather than filled with
+// something that does not work yet.
 
 export function LessonScreen({ lessonId }: { lessonId: string }) {
   const job = useJob(lessonId);
@@ -68,6 +71,9 @@ function Player({
   const current = indexAt(notes, now);
   const chord = useMemo(() => struckWith(notes, current).map((i) => notes[i]), [notes, current]);
   const hand = handAt(notes, now);
+  const phrases = tab.phrases;
+  const inPhrase = phraseAt(phrases, now);
+  const begin = useMemo(() => startHere(phrases), [phrases]);
 
   /**
    * Moves the playhead onto a note.
@@ -85,6 +91,30 @@ function Player({
       pluck(notes[index].pitch);
     },
     [notes, seek],
+  );
+
+  /**
+   * Picks up a phrase: loops it and drops the playhead on its first note.
+   *
+   * Both, not either. A phrase selected but not looped is a seek with extra
+   * steps, and looping without moving the playhead leaves the learner watching
+   * a phrase they are not in until playback wanders into it.
+   *
+   * The playhead goes to the phrase's own start, not the loop's. A loop begins
+   * a lead-in early so the first pluck is whole on every repeat, and seeking
+   * there would leave the playhead a hair before the phrase, which the strip
+   * reads as still being in the phrase before it: picking the last phrase lit
+   * up the second to last. Playback crosses the lead-in on every lap after
+   * this one, so nothing is lost by starting on the note itself.
+   */
+  const goToPhrase = useCallback(
+    (index: number) => {
+      const phrase = phrases[index];
+      if (!phrase) return;
+      setLoop(phraseLoop(phrase, length));
+      seek(phrase.start);
+    },
+    [length, phrases, seek],
   );
 
   const step = useCallback(
@@ -167,6 +197,8 @@ function Player({
           loop={loop}
           onPickNote={goTo}
         />
+
+        <PhraseStrip phrases={phrases} current={inPhrase} begin={begin} onPick={goToPhrase} />
 
         <LoopBar
           notes={notes}

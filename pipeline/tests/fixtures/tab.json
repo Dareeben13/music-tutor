@@ -345,6 +345,164 @@
    "string": 3
   }
  ],
+ "phrases": [
+  {
+   "band": "easy",
+   "confidence": 0.88,
+   "count": 7,
+   "difficulty": 0.12,
+   "end": 1.72,
+   "first": 0,
+   "index": 0,
+   "order": 1,
+   "practice_tempo": 0.95,
+   "rating": {
+    "bends": 0,
+    "chords": 0,
+    "leap": 2.5,
+    "notes": 7,
+    "nps": 4.07,
+    "parts": {
+     "leap": 0.06,
+     "speed": 0.26,
+     "stretch": 0.0,
+     "technique": 0.0
+    },
+    "score": 0.12,
+    "span": 3
+   },
+   "start": 0.0,
+   "starts_on": "start",
+   "why": [
+    "Steady, and inside one hand position."
+   ]
+  },
+  {
+   "band": "easy",
+   "confidence": 0.87,
+   "count": 6,
+   "difficulty": 0.12,
+   "end": 3.22,
+   "first": 7,
+   "index": 1,
+   "order": 2,
+   "practice_tempo": 0.95,
+   "rating": {
+    "bends": 0,
+    "chords": 0,
+    "leap": 2.4,
+    "notes": 6,
+    "nps": 4.08,
+    "parts": {
+     "leap": 0.05,
+     "speed": 0.26,
+     "stretch": 0.0,
+     "technique": 0.0
+    },
+    "score": 0.12,
+    "span": 3
+   },
+   "start": 1.75,
+   "starts_on": "turn",
+   "why": [
+    "Steady, and inside one hand position."
+   ]
+  },
+  {
+   "band": "easy",
+   "confidence": 0.9,
+   "count": 6,
+   "difficulty": 0.12,
+   "end": 4.97,
+   "first": 13,
+   "index": 2,
+   "order": 3,
+   "practice_tempo": 0.95,
+   "rating": {
+    "bends": 0,
+    "chords": 0,
+    "leap": 2.4,
+    "notes": 6,
+    "nps": 4.08,
+    "parts": {
+     "leap": 0.05,
+     "speed": 0.26,
+     "stretch": 0.0,
+     "technique": 0.0
+    },
+    "score": 0.12,
+    "span": 4
+   },
+   "start": 3.5,
+   "starts_on": "turn",
+   "why": [
+    "Steady, and inside one hand position."
+   ]
+  },
+  {
+   "band": "easy",
+   "confidence": 0.9,
+   "count": 9,
+   "difficulty": 0.14,
+   "end": 6.74,
+   "first": 19,
+   "index": 3,
+   "order": 5,
+   "practice_tempo": 0.9,
+   "rating": {
+    "bends": 1,
+    "chords": 1,
+    "leap": 5.0,
+    "notes": 9,
+    "nps": 2.3,
+    "parts": {
+     "leap": 0.38,
+     "speed": 0.04,
+     "stretch": 0.0,
+     "technique": 0.22
+    },
+    "score": 0.14,
+    "span": 2
+   },
+   "start": 5.0,
+   "starts_on": "turn",
+   "why": [
+    "1 bend to hold in tune.",
+    "1 chord rather than single notes."
+   ]
+  },
+  {
+   "band": "easy",
+   "confidence": 0.88,
+   "count": 7,
+   "difficulty": 0.13,
+   "end": 7.99,
+   "first": 28,
+   "index": 4,
+   "order": 4,
+   "practice_tempo": 0.9,
+   "rating": {
+    "bends": 0,
+    "chords": 1,
+    "leap": 2.0,
+    "notes": 7,
+    "nps": 4.08,
+    "parts": {
+     "leap": 0.0,
+     "speed": 0.26,
+     "stretch": 0.0,
+     "technique": 0.14
+    },
+    "score": 0.13,
+    "span": 2
+   },
+   "start": 7.5,
+   "starts_on": "rest",
+   "why": [
+    "1 chord rather than single notes."
+   ]
+  }
+ ],
  "shifts": 3,
  "stem": "guitar",
  "tuning": [

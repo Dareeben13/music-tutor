@@ -30,7 +30,7 @@ from pathlib import Path, PurePosixPath
 
 import modal
 
-from musictutor import arrangement, media, separation, storage, transcription
+from musictutor import arrangement, media, phrasing, separation, storage, transcription
 from musictutor.supa import MediaTooLarge, Supabase, SupabaseError
 
 logger = logging.getLogger(__name__)
@@ -640,10 +640,19 @@ def _arrange(
         if not placed:
             return {}
 
+        # Where the phrases are (DAR-15). Here rather than in a stage of its own
+        # because it is arithmetic over the notes this function already holds,
+        # and a phrase is a pair of indices into them: splitting it out would
+        # buy a retry of something that cannot fail on its own and cost a file
+        # that can fall out of step with the one it points into.
+        found = phrasing.phrases(placed)
+
         local_tab = root / "tab.json"
         local_tab.write_text(
             json.dumps(
-                arrangement.document(placed, dropped, stem=stem_name, shifts=shifts)
+                arrangement.document(
+                    placed, dropped, stem=stem_name, shifts=shifts, phrases=found
+                )
             ),
             encoding="utf-8",
         )
@@ -651,4 +660,7 @@ def _arrange(
         tab_path = storage.tab_path(user_id, job_id)
         supabase.upload(tab_path, local_tab, "application/json")
 
-        return arrangement.summarise(placed, dropped, tab_path=tab_path, shifts=shifts)
+        return {
+            **arrangement.summarise(placed, dropped, tab_path=tab_path, shifts=shifts),
+            **phrasing.summarise(found),
+        }

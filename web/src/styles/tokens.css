@@ -31,6 +31,17 @@
   /* Text on a finger fill. */
   --on-finger: #17120d;
 
+  /* How hard a phrase is (DAR-15). One hue at three strengths, on purpose:
+     difficulty is a scale and a scale should look like one. Deliberately not
+     the finger colours, which already mean a finger everywhere else on the
+     neck, so sage cannot also mean easy. */
+  --band-1: #efe9f2;
+  --band-2: #ddd0e4;
+  --band-3: #c3aed0;
+  --band-ink-1: #6c6072;
+  --band-ink-2: #5c4a68;
+  --band-ink-3: #4a3356;
+
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 

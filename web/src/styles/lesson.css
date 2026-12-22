@@ -535,3 +535,136 @@
     transition: none;
   }
 }
+
+/* ---- The phrases ---- */
+
+/* A phrase is where the teaching happens, so this sits directly under the
+   neck and above the loop bar: pick a phrase, see it loop, read why it is
+   hard. The chips run in playing order because any other order cannot be read
+   against the loop bar under them. */
+
+.phrases {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.phrases__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.phrases__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.phrases__hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+
+.phrases__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phrases__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 19px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--press) var(--spring), box-shadow var(--press) var(--spring);
+}
+
+.phrases__chip--easy {
+  color: var(--band-ink-1);
+  background: var(--band-1);
+}
+
+.phrases__chip--moderate {
+  color: var(--band-ink-2);
+  background: var(--band-2);
+}
+
+.phrases__chip--hard {
+  color: var(--band-ink-3);
+  background: var(--band-3);
+}
+
+/* The phrase being played. A ring rather than another colour, because the chip
+   is already carrying one and difficulty must not change when you play it. */
+.phrases__chip--current {
+  border-color: var(--line2);
+  box-shadow: 0 0 0 3px rgba(31, 26, 21, 0.08);
+}
+
+.phrases__number {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.phrases__band {
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+/* Deliberately not a finger colour. Sage means the index finger everywhere
+   else on the neck, and a badge that borrows it would be telling the learner
+   to use their index finger on a whole phrase. Ink on cream reads as a marker
+   rather than as part of the difficulty ramp it sits on. */
+.phrases__begin {
+  padding: 2px 8px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--bg);
+  background: var(--text);
+}
+
+.phrases__note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface2);
+}
+
+.phrases__why {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.phrases__tempo {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phrases__chip {
+    transition: none;
+  }
+}
