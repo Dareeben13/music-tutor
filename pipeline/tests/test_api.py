@@ -31,6 +31,7 @@ class FakeSupabase:
     def __post_init__(self) -> None:
         self.created: list[dict] = []
         self.updates: list[tuple[str, dict]] = []
+        self.signed: list[str] = []
         self.closed = 0
 
     def create_job(self, **row: Any) -> dict:
@@ -47,6 +48,10 @@ class FakeSupabase:
     def exists(self, path: str) -> bool:
         return self.present
 
+    def signed_upload_url(self, path: str) -> str:
+        self.signed.append(path)
+        return f"https://project.supabase.co/storage/v1/object/upload/sign/media/{path}?token=tk"
+
     def close(self) -> None:
         self.closed += 1
 
@@ -56,22 +61,16 @@ class Harness:
     client: TestClient
     supabase: FakeSupabase
     started: list[str]
-    demos: list[bool]
 
 
 def harness(**supabase_kwargs: Any) -> Harness:
     supabase = FakeSupabase(**supabase_kwargs)
     started: list[str] = []
-    demos: list[bool] = []
-    api = build_api(
-        start_extraction=started.append,
-        run_demo=lambda: demos.append(True) or {"device": "cuda"},
-        supabase=lambda: supabase,
-    )
+    api = build_api(start_extraction=started.append, supabase=lambda: supabase)
     api.dependency_overrides[require_user] = lambda: AuthedUser(
         id=USER, role="authenticated"
     )
-    return Harness(TestClient(api), supabase, started, demos)
+    return Harness(TestClient(api), supabase, started)
 
 
 def uploaded_job(**overrides: Any) -> dict:
@@ -89,12 +88,12 @@ def uploaded_job(**overrides: Any) -> dict:
 
 def test_health_needs_no_token():
     """The one endpoint a browser or a monitor can hit cold."""
-    api = build_api(start_extraction=lambda _: None, run_demo=dict)
+    api = build_api(start_extraction=lambda _: None)
     assert TestClient(api).get("/health").json() == {"status": "ok", "app": "music-tutor"}
 
 
 def test_health_says_nothing_about_the_project():
-    api = build_api(start_extraction=lambda _: None, run_demo=dict)
+    api = build_api(start_extraction=lambda _: None)
     body = TestClient(api).get("/health").text
     assert "supabase" not in body.lower()
 
@@ -151,10 +150,39 @@ def test_create_job_picks_the_path_itself():
     )
     body = response.json()
     assert response.status_code == 200
-    assert body["bucket"] == storage.BUCKET
-    assert body["path"] == storage.source_path(USER, body["job_id"], ".mp4")
+    assert h.supabase.signed == [storage.source_path(USER, body["job_id"], ".mp4")]
     assert body["min_seconds"] == media.MIN_SECONDS
     assert body["max_seconds"] == media.MAX_SECONDS
+
+
+def test_create_job_hands_back_a_signed_url_and_not_the_pieces():
+    """A signed URL is the whole answer.
+
+    The browser gets no bucket and no path, so there is nothing for it to
+    assemble and no second copy of the bucket's layout to keep in step. More to
+    the point, the URL carries its own permission: storage checks an
+    Authorization header only after it has read the body, which for a five
+    minute upload is five minutes after the header was written.
+    """
+    h = harness()
+    body = h.client.post(
+        "/create_job", json={"filename": "solo.mp4", "size_bytes": 900}
+    ).json()
+    assert "bucket" not in body
+    assert "path" not in body
+    assert body["upload_url"].startswith("https://")
+    assert "/object/upload/sign/" in body["upload_url"]
+
+
+def test_create_job_writes_the_row_before_it_signs():
+    """Signing first and failing the insert would leave a live URL pointing at a
+    path with no row behind it, and an upload landing there would belong to
+    nothing. This way round, a signing failure leaves a job nobody uploaded to,
+    which is what the row already says."""
+    h = harness()
+    h.client.post("/create_job", json={"filename": "solo.mp4", "size_bytes": 900})
+    (row,) = h.supabase.created
+    assert h.supabase.signed == [row["source_path"]]
 
 
 def test_create_job_writes_the_row_under_the_token_s_user():
@@ -286,17 +314,7 @@ def routes_depending_on_require_user(api) -> set[str]:
 
 def test_health_stays_open_and_the_rest_does_not():
     """Anything that spends money or touches a row wants a token first."""
-    api = build_api(start_extraction=lambda _: None, run_demo=dict)
+    api = build_api(start_extraction=lambda _: None)
     protected = routes_depending_on_require_user(api)
-    assert protected == {"/create_job", "/start_job", "/demo_job"}
+    assert protected == {"/create_job", "/start_job"}
     assert "/health" not in protected
-
-
-# ---- demo_job ----
-
-
-def test_demo_job_runs_the_gpu_job():
-    h = harness()
-    response = h.client.post("/demo_job")
-    assert response.json() == {"status": "ok", "user_id": USER, "result": {"device": "cuda"}}
-    assert h.demos == [True]

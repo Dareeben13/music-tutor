@@ -16,10 +16,14 @@
 // XMLHttpRequest has reported upload progress in every browser for twenty years,
 // so the bytes go through it and everything else goes through ky.
 //
-// The browser uploads with its own session rather than through the pipeline, so
-// the bytes are paid for once. The storage policies in
-// supabase/migrations/0001_jobs.sql are what keep it inside its own folder:
-// they compare the first segment of the path against auth.uid().
+// The bytes go straight to storage rather than through the pipeline, so they
+// are paid for once. What authorises them is a signed URL that create_job
+// minted, not the learner's session: storage checks an Authorization header
+// only once it has read the whole body, which for a long upload is minutes
+// after the header was written, and a token that expires in between takes the
+// upload down with it. A signed URL is good for two hours and is tied to the
+// one path create_job chose, so the policies in
+// supabase/migrations/0001_jobs.sql still decide where it may land.
 
 export type UploadProgress = (fraction: number) => void;
 
@@ -33,13 +37,9 @@ export class UploadFailed extends Error {
 }
 
 export type UploadArgs = {
-  /** The project URL, e.g. https://abc.supabase.co */
-  supabaseUrl: string;
-  bucket: string;
-  /** The path create_job handed back. The browser never invents one. */
-  path: string;
+  /** The signed URL create_job handed back. The browser never builds one. */
+  url: string;
   file: File;
-  accessToken: string;
   onProgress?: UploadProgress;
   signal?: AbortSignal;
   /** Stood in for by tests, which have no storage to upload to. */
@@ -53,11 +53,8 @@ export type UploadArgs = {
  * upload screen already watches for, and with UploadFailed otherwise.
  */
 export function uploadFile({
-  supabaseUrl,
-  bucket,
-  path,
+  url,
   file,
-  accessToken,
   onProgress,
   signal,
   createRequest = () => new XMLHttpRequest(),
@@ -66,23 +63,18 @@ export function uploadFile({
     if (signal?.aborted) return reject(abortError());
 
     const xhr = createRequest();
-    const url = `${supabaseUrl.replace(/\/$/, '')}/storage/v1/object/${bucket}/${path
-      .split('/')
-      .map(encodeURIComponent)
-      .join('/')}`;
 
     const onAbort = () => xhr.abort();
     const done = () => signal?.removeEventListener('abort', onAbort);
 
-    xhr.open('POST', url, true);
-    xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+    // PUT, and the signed route rather than the plain object one. No
+    // Authorization header: the token in the query string is the permission,
+    // and sending a stale bearer alongside it is how storage ends up refusing
+    // an upload it would otherwise have taken.
+    xhr.open('PUT', url, true);
     // Storage stores this and hands it back on download, so the browser knows
     // what it is playing later. A blank type is better than a guessed one.
     if (file.type) xhr.setRequestHeader('Content-Type', file.type);
-    // create_job minted a fresh job id, so this path has never been written
-    // before. Refusing an overwrite means a repeated request cannot quietly
-    // replace a clip that is already being worked on.
-    xhr.setRequestHeader('x-upsert', 'false');
 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && e.total > 0) onProgress?.(Math.min(1, e.loaded / e.total));

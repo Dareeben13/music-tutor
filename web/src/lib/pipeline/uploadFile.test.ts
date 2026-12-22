@@ -1,8 +1,8 @@
 import { describe, expect, test } from '@rstest/core';
 import { UploadFailed, uploadFile } from './uploadFile';
 
-const SUPABASE_URL = 'https://project.supabase.co';
 const USER = '11111111-2222-3333-4444-555555555555';
+const SIGNED = `https://project.supabase.co/storage/v1/object/upload/sign/media/${USER}/job/source.mp4?token=tk-1`;
 
 /**
  * Enough of XMLHttpRequest to drive the four endings an upload can have, and to
@@ -54,11 +54,8 @@ function start(overrides: Partial<Parameters<typeof uploadFile>[0]> = {}) {
   const file = new File([new Uint8Array(4)], 'solo.mp4', { type: 'video/mp4' });
   const seen: number[] = [];
   const promise = uploadFile({
-    supabaseUrl: SUPABASE_URL,
-    bucket: 'media',
-    path: `${USER}/job/source.mp4`,
+    url: SIGNED,
     file,
-    accessToken: 'at-1',
     onProgress: (f) => seen.push(f),
     createRequest: () => new FakeXhr() as unknown as XMLHttpRequest,
     ...overrides,
@@ -70,31 +67,25 @@ function start(overrides: Partial<Parameters<typeof uploadFile>[0]> = {}) {
 }
 
 describe('uploading the clip', () => {
-  test('it posts to the object the pipeline named', async () => {
+  test('it puts to the signed url it was handed, untouched', async () => {
+    // Nothing is built here. create_job chose the path, signed it, and the
+    // token in the query is what storage checks.
     const { promise, xhr } = start();
     xhr.finish(200);
     await promise;
-    expect(xhr.method).toBe('POST');
-    expect(xhr.url).toBe(`${SUPABASE_URL}/storage/v1/object/media/${USER}/job/source.mp4`);
+    expect(xhr.method).toBe('PUT');
+    expect(xhr.url).toBe(SIGNED);
   });
 
-  test('it signs in as the learner, not as the pipeline', async () => {
-    // The browser has a session storage already trusts. The service key never
-    // comes anywhere near it.
+  test('it sends no Authorization header', async () => {
+    // The whole point of the signed URL. Storage reads the header only after
+    // the last byte, so a session token written minutes earlier is the one
+    // thing that can turn a finished upload into a refusal.
     const { promise, xhr } = start();
     xhr.finish(200);
     await promise;
-    expect(xhr.headers.authorization).toBe('Bearer at-1');
+    expect(xhr.headers.authorization).toBeUndefined();
     expect(xhr.headers['content-type']).toBe('video/mp4');
-  });
-
-  test('it refuses to overwrite', async () => {
-    // create_job minted a fresh job id, so this path has never been written.
-    // Anything already there means a request arrived twice.
-    const { promise, xhr } = start();
-    xhr.finish(200);
-    await promise;
-    expect(xhr.headers['x-upsert']).toBe('false');
   });
 
   test('it sends the file itself, not a copy wrapped in a form', async () => {
@@ -102,22 +93,6 @@ describe('uploading the clip', () => {
     xhr.finish(200);
     await promise;
     expect(xhr.sent).toBe(file);
-  });
-
-  test('a path with a space in it is escaped', async () => {
-    const { promise, xhr } = start({ path: `${USER}/job/my solo.mp4` });
-    xhr.finish(200);
-    await promise;
-    expect(xhr.url).toContain('my%20solo.mp4');
-    // The separators are still separators.
-    expect(xhr.url).toContain(`/media/${USER}/job/`);
-  });
-
-  test('a base url with a trailing slash does not double up', async () => {
-    const { promise, xhr } = start({ supabaseUrl: `${SUPABASE_URL}/` });
-    xhr.finish(200);
-    await promise;
-    expect(xhr.url).toBe(`${SUPABASE_URL}/storage/v1/object/media/${USER}/job/source.mp4`);
   });
 });
 

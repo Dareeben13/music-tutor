@@ -73,15 +73,14 @@ class StartJobRequest(BaseModel):
 def build_api(
     *,
     start_extraction: Callable[[str], Any],
-    run_demo: Callable[[], Any],
     supabase: Callable[[], Supabase] = Supabase.from_env,
 ) -> FastAPI:
-    """The API, with the Modal-only pieces passed in.
+    """The API, with the Modal-only piece passed in.
 
-    `start_extraction` starts the extract stage and returns without waiting;
-    `run_demo` runs the hello-world GPU job and waits. In the Modal app these
-    are `extract_audio.spawn` and `separate_stems_demo.remote`. In a test they
-    are whatever the test wants to watch being called.
+    `start_extraction` starts the extract stage and returns without waiting. In
+    the Modal app it is `extract_audio.spawn`; in a test it is whatever the test
+    wants to watch being called. Every stage after extraction is started by the
+    one before it, so this is the only handoff the API makes.
     """
     api = FastAPI(title="Music Tutor API", docs_url="/docs")
     api.add_middleware(
@@ -102,11 +101,17 @@ def build_api(
 
     @api.post("/create_job")
     def create_job(body: CreateJobRequest, user: CurrentUser) -> dict:
-        """Open a job and hand back the one path its upload may go to.
+        """Open a job and hand back the one URL its upload may go to.
 
         The id is minted here rather than by the table default, so the row and
         the storage path agree from the first write. The caller contributes a
         file extension and nothing else.
+
+        The URL is signed, which is what keeps a long upload from dying of old
+        age halfway: see `Supabase.signed_upload_url`. It also means the
+        browser is never told the bucket or the path, so there is nothing for
+        it to get wrong and no second place the layout of the bucket is
+        written down.
         """
         try:
             suffix = storage.suffix_for(body.filename)
@@ -130,13 +135,18 @@ def build_api(
                 source_path=path,
                 size_bytes=body.size_bytes,
             )
+            # Row first. A signing failure then leaves a job nobody uploaded
+            # to, which reads as abandoned and is true. Signing first and
+            # failing the insert would leave a live URL pointing at a path with
+            # no row behind it, and an upload that landed there would belong to
+            # nothing.
+            upload_url = client.signed_upload_url(path)
         finally:
             client.close()
 
         return {
             "job_id": job_id,
-            "bucket": storage.BUCKET,
-            "path": path,
+            "upload_url": upload_url,
             "min_seconds": media.MIN_SECONDS,
             "max_seconds": media.MAX_SECONDS,
         }
@@ -192,13 +202,5 @@ def build_api(
             client.close()
 
         return {"job_id": body.job_id, "status": "extracting"}
-
-    @api.post("/demo_job")
-    def demo_job(user: CurrentUser) -> dict:
-        """Trigger the hello-world GPU job and wait for its result.
-
-        Signed-in callers only, because this starts a GPU.
-        """
-        return {"status": "ok", "user_id": user.id, "result": run_demo()}
 
     return api

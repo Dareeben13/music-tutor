@@ -14,5 +14,5 @@ def test_modal_app_defines_functions():
     from musictutor import app
 
     assert app.app.name == "music-tutor"
-    for fn in ("api", "extract_audio", "separate_stems_demo"):
+    for fn in ("api", "extract_audio", "separate_stems"):
         assert hasattr(app, fn)

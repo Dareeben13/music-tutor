@@ -7,6 +7,12 @@
  * board, and it holds about five minutes of phone video at 1080p. The pipeline
  * caps its download at the same figure (MAX_DOWNLOAD_BYTES in supa.py), so
  * nothing gets through here only to be refused after the upload.
+ *
+ * There is a third copy of this number that is not in the repository: the
+ * global file size limit under Storage settings in the Supabase dashboard. It
+ * is the only one that can actually stop an upload, and it has to be at least
+ * this big. A free project cannot go above 50 MB, so a free project cannot
+ * honour the figure below.
  */
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 
@@ -46,7 +52,7 @@ export const FORMATS_LABEL = 'MP4, MOV, WEBM, MP3, M4A or WAV';
 
 export type ClipFile = Pick<File, 'name' | 'size' | 'type'>;
 
-export type ClipProblem = 'type' | 'size' | 'empty' | 'count' | 'short' | 'long';
+export type ClipProblem = 'type' | 'size' | 'refused' | 'empty' | 'count' | 'short' | 'long';
 
 export type ClipCheck = { ok: true; kind: ClipKind } | { ok: false; problem: ClipProblem };
 
@@ -143,6 +149,11 @@ export function problemText(problem: ClipProblem, file?: ClipFile): { title: str
       return {
         title: 'That file is too big',
         body: `${file!.name} is ${fileSize(file!.size)}. The limit is ${fileSize(MAX_UPLOAD_BYTES)}, so try a shorter clip.`,
+      };
+    case 'refused':
+      return {
+        title: 'That file is too big',
+        body: `Storage turned ${file?.name ?? 'it'} away at ${fileSize(file?.size ?? 0)}. Try a shorter clip while we sort the limit out.`,
       };
     case 'empty':
       return { title: 'That file is empty', body: `${file?.name ?? 'It'} has nothing in it. Try saving it again, or pick another clip.` };

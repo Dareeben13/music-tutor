@@ -1,13 +1,13 @@
 import type { KyInstance } from 'ky';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { asApiError } from '../api';
-import type { AuthClient } from '../auth/types';
 import type { Lesson } from '../library/types';
 import { ClipRejected, checkClip, checkDuration } from '../upload/validateClip';
 import { JobError, type Durations } from './machine';
 import { JOB_COLUMNS, jobFromRow, stageSeconds, type JobRow } from './fromRow';
+import { stemPathOf, stemsFromRow, type StemRow } from './stems';
 import { lessonFromJob } from './toLesson';
-import { uploadFile } from './uploadFile';
+import { UploadFailed, uploadFile } from './uploadFile';
 import type { Job, PipelineClient, Stem, UploadOptions, WorkStage } from './types';
 
 // The real pipeline client: Supabase for reading and ky for the endpoints that
@@ -21,18 +21,18 @@ import type { Job, PipelineClient, Stem, UploadOptions, WorkStage } from './type
 // twice. Only the two steps that need the service key, create_job and start_job,
 // go through the pipeline.
 //
-// What is not here yet is everything after extraction. DAR-7 separates the
-// stems, DAR-9 transcribes, and until they exist a real job stops at
-// "extracted": listStems has nothing to list and retryStage has no endpoint to
-// call. Those methods say so rather than pretending.
+// What is not here yet is everything after the pick. DAR-9 transcribes the
+// chosen part, so a real job stops at "awaiting_pick": pickStem records the
+// choice but nothing acts on it, and retryStage has no endpoint to call. Those
+// methods say so rather than pretending.
 
 /** A job id is a uuid. The Library's sample lessons are not, and must not be queried. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type CreateJobResponse = {
   job_id: string;
-  bucket: string;
-  path: string;
+  /** Signed, and the only place the upload may go. Good for two hours. */
+  upload_url: string;
   min_seconds: number;
   max_seconds: number;
 };
@@ -40,9 +40,6 @@ type CreateJobResponse = {
 export type LivePipelineOptions = {
   api: KyInstance;
   supabase: SupabaseClient;
-  auth: Pick<AuthClient, 'accessToken'>;
-  /** The project URL, for the storage upload. */
-  supabaseUrl: string;
   /** Where lessons go as jobs move along. */
   library?: { upsert(lesson: Lesson): void };
   /** Reads a clip's length in the browser, so a long one is refused before it goes up. */
@@ -55,8 +52,6 @@ export type LivePipelineOptions = {
 export class LivePipelineClient implements PipelineClient {
   private api: KyInstance;
   private supabase: SupabaseClient;
-  private auth: Pick<AuthClient, 'accessToken'>;
-  private supabaseUrl: string;
   private library?: LivePipelineOptions['library'];
   private probe?: (file: File) => Promise<number | null>;
   private upload: typeof uploadFile;
@@ -75,8 +70,6 @@ export class LivePipelineClient implements PipelineClient {
   constructor(o: LivePipelineOptions) {
     this.api = o.api;
     this.supabase = o.supabase;
-    this.auth = o.auth;
-    this.supabaseUrl = o.supabaseUrl;
     this.library = o.library;
     this.probe = o.probeDuration;
     this.upload = o.upload ?? uploadFile;
@@ -99,16 +92,20 @@ export class LivePipelineClient implements PipelineClient {
       size_bytes: file.size,
     });
 
-    const accessToken = await this.token();
-    await this.upload({
-      supabaseUrl: this.supabaseUrl,
-      bucket: opened.bucket,
-      path: opened.path,
-      file,
-      accessToken,
-      onProgress,
-      signal,
-    });
+    // No token read here on purpose. The upload can run for minutes, and the
+    // session token that was valid when it started is checked by storage only
+    // once the last byte is in. The signed URL does not have that problem.
+    try {
+      await this.upload({ url: opened.upload_url, file, onProgress, signal });
+    } catch (error) {
+      // Storage has its own size cap, set per project, and it is the one that
+      // counts. checkClip should have caught anything over it already, so a
+      // 413 here means the two numbers have drifted apart. Say what happened
+      // rather than blaming the connection: the learner waited out the whole
+      // upload to get this, and "try again" is the one thing that will not work.
+      if (error instanceof UploadFailed && error.status === 413) throw new ClipRejected('refused');
+      throw error;
+    }
 
     // start_job rather than the upload finishing is what sets the pipeline
     // going, so that a job whose upload died halfway cannot be mistaken for one
@@ -146,18 +143,38 @@ export class LivePipelineClient implements PipelineClient {
     return job;
   }
 
-  async listStems(_jobId: string): Promise<Stem[]> {
-    // DAR-7 writes stem_paths. Until it does, a job never reaches awaiting_pick,
-    // so nothing asks this and an empty list is the honest answer.
-    return [];
+  async listStems(jobId: string): Promise<Stem[]> {
+    // Empty for any job that has not been separated yet, which is every job
+    // before awaiting_pick. The picker only asks once the row says the parts
+    // are there, so an empty list here means the separator found nothing.
+    return stemsFromRow(await this.stemRows(jobId));
   }
 
   async stemAudioUrl(jobId: string, stemId: string): Promise<string> {
-    const { data, error } = await this.supabase.storage
-      .from('media')
-      .createSignedUrl(`${jobId}/stems/${stemId}.wav`, 3600);
+    // The path comes out of the row rather than being rebuilt from the ids.
+    // Every object in the bucket starts with its owner's user id, which this
+    // side does not have to hand, and a guessed path is one storage refuses.
+    const path = stemPathOf(await this.stemRows(jobId), stemId);
+    if (!path) throw new JobError(`No audio for part ${stemId}`);
+
+    // Signed rather than public: the bucket is private, and a learner's clip
+    // should not be readable by anyone who can guess a uuid. An hour outlasts
+    // any sitting at the picker and expires long before a link gets shared.
+    const { data, error } = await this.supabase.storage.from('media').createSignedUrl(path, 3600);
     if (error || !data) throw new JobError(`No audio for part ${stemId}`);
     return data.signedUrl;
+  }
+
+  /** Just the stem_paths column, for the two methods that need the paths and nothing else. */
+  private async stemRows(jobId: string): Promise<Record<string, StemRow> | null> {
+    if (!UUID.test(jobId)) return null;
+    const { data, error } = await this.supabase
+      .from('jobs')
+      .select('stem_paths')
+      .eq('id', jobId)
+      .maybeSingle<{ stem_paths: Record<string, StemRow> | null }>();
+    if (error) throw new JobError(error.message);
+    return data?.stem_paths ?? null;
   }
 
   async pickStem(jobId: string, stemId: string): Promise<void> {
@@ -176,12 +193,6 @@ export class LivePipelineClient implements PipelineClient {
   }
 
   // ---- plumbing ----
-
-  private async token(): Promise<string> {
-    const token = await this.auth.accessToken();
-    if (!token) throw new JobError('Sign in first');
-    return token;
-  }
 
   /** One POST to the pipeline, with ky's error turned into something readable. */
   private async call<T>(path: string, body: unknown): Promise<T> {

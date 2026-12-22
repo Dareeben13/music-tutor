@@ -228,6 +228,38 @@ class Supabase:
             return False
         raise SupabaseError("check object", response.status_code, "")
 
+    def signed_upload_url(self, path: str) -> str:
+        """A URL the browser may PUT one file to, good for two hours.
+
+        The point of it is that no session token goes anywhere near the upload.
+        Storage checks the Authorization header after it has read the whole
+        body, so an upload that starts with a minute of token left and takes
+        five is refused at the end, with every byte already sent and paid for.
+        That is what happened to the first real upload this project ever took.
+        A signed URL carries its permission in the query string instead, and
+        the clock it runs against is two hours rather than whatever is left of
+        a session.
+
+        Minted without upsert, so it is good for one object that does not exist
+        yet. That keeps the guarantee the old `x-upsert: false` header gave:
+        a repeated request cannot quietly replace a clip already being worked
+        on. A second attempt means a second create_job, a new id, a new path.
+        """
+        response = self._request(
+            "sign upload",
+            "POST",
+            f"{self.credentials.storage_url}/object/upload/sign/{BUCKET}/{path}",
+            json={},
+            headers={"Content-Type": "application/json"},
+        )
+        # Storage answers with the path part only, token and all, so the
+        # project URL goes back on here rather than being sent to the browser
+        # in pieces for it to reassemble.
+        relative = response.json().get("url")
+        if not isinstance(relative, str) or not relative.startswith("/"):
+            raise SupabaseError("sign upload", response.status_code, f"no url in {relative!r}")
+        return f"{self.credentials.storage_url}{relative}"
+
     def upload(self, path: str, source: Path, content_type: str) -> None:
         """Put a local file in the media bucket, replacing whatever is there.
 

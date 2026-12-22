@@ -249,3 +249,44 @@ class TestUpload:
         handler = recorder(httpx.Response(200, json={}))
         build(handler).upload("a/b/audio.wav", source, "audio/wav")
         assert handler.seen[0].headers["x-upsert"] == "true"
+
+
+class TestSignedUploadUrl:
+    PATH = f"{USER}/{JOB}/source.mp4"
+    SIGNED = f"/object/upload/sign/media/{USER}/{JOB}/source.mp4?token=tk-1"
+
+    def test_it_asks_storage_to_sign_the_path_it_was_given(self):
+        handler = recorder(httpx.Response(200, json={"url": self.SIGNED}))
+        build(handler).signed_upload_url(self.PATH)
+        request = handler.seen[0]
+        assert request.method == "POST"
+        assert str(request.url) == (
+            f"https://proj.supabase.co/storage/v1/object/upload/sign/media/{self.PATH}"
+        )
+
+    def test_it_returns_an_absolute_url_the_browser_can_use(self):
+        """Storage answers with the path part only. Putting the project back on
+        here means the browser is handed one string and assembles nothing."""
+        handler = recorder(httpx.Response(200, json={"url": self.SIGNED}))
+        url = build(handler).signed_upload_url(self.PATH)
+        assert url == f"https://proj.supabase.co/storage/v1{self.SIGNED}"
+
+    def test_it_does_not_ask_for_upsert(self):
+        """The old upload sent `x-upsert: false`. The same promise lives in the
+        token now, so it must not be given away at signing time: a second
+        create_job means a new job id and a new path, never an overwrite."""
+        handler = recorder(httpx.Response(200, json={"url": self.SIGNED}))
+        build(handler).signed_upload_url(self.PATH)
+        assert "x-upsert" not in handler.seen[0].headers
+
+    def test_a_refusal_raises_rather_than_returning_something_unusable(self):
+        handler = recorder(httpx.Response(403, text="nope"))
+        with pytest.raises(SupabaseError):
+            build(handler).signed_upload_url(self.PATH)
+
+    def test_an_answer_with_no_url_in_it_raises(self):
+        """Better here than three screens later, when the upload POSTs to
+        "undefined" and the learner is told to check their connection."""
+        handler = recorder(httpx.Response(200, json={"message": "ok"}))
+        with pytest.raises(SupabaseError):
+            build(handler).signed_upload_url(self.PATH)

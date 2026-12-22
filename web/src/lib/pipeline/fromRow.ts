@@ -1,4 +1,5 @@
 import { kindOf } from '../upload/validateClip';
+import type { StemRow } from './stems';
 import { STAGES, type Job, type JobStatus, type StageId, type StageState, type WorkStage } from './types';
 
 // Turning one row of public.jobs into the Job the screens read.
@@ -28,7 +29,7 @@ export type JobRow = {
   title: string | null;
   source_path: string | null;
   audio_path: string | null;
-  stem_paths: Record<string, string> | null;
+  stem_paths: Record<string, StemRow> | null;
   picked_stem: string | null;
   transcription: unknown | null;
   error: string | null;
@@ -70,10 +71,10 @@ const POSITION: Record<Exclude<RowStatus, 'failed'>, { doneThrough: number; acti
 /**
  * Roughly how long each stage takes, for a clip of `durationSec`.
  *
- * Guesses, and only used to move a progress bar between polls. Nothing decides
- * anything on them, and a stage that outruns its estimate stops at CREEP_CEILING
- * rather than claiming to be finished. Replace them with measurements once
- * DAR-7 and DAR-9 have run on real clips a few times.
+ * Only used to move a progress bar between polls. Nothing decides anything on
+ * them, and a stage that outruns its estimate stops at CREEP_CEILING rather than
+ * claiming to be finished. `separate` is measured; the rest are still guesses
+ * and want replacing once DAR-9 has run on real clips a few times.
  */
 export function stageSeconds(durationSec: number, stage: WorkStage): number {
   const clip = Math.max(5, durationSec);
@@ -81,9 +82,12 @@ export function stageSeconds(durationSec: number, stage: WorkStage): number {
     // ffmpeg reads far faster than real time; the cold start dominates.
     case 'extract':
       return 6 + clip / 20;
-    // Demucs on a T4, plus loading the weights.
+    // Demucs on a T4 ran between 0.05 and 0.11 of real time across the DAR-3
+    // spike's clips, so the model is the small half of this. The constant is
+    // the cold start, the audio coming down and the stems going back up. The
+    // weights are baked into the image, which is what keeps it this low.
     case 'separate':
-      return 15 + clip / 2;
+      return 20 + clip / 8;
     case 'transcribe':
       return 8 + clip / 6;
     case 'arrange':

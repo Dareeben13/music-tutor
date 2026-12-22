@@ -25,6 +25,9 @@ function row(overrides: Partial<JobRow> = {}): JobRow {
   };
 }
 
+/** One entry of stem_paths. Only its presence matters to failedStageOf. */
+const stemRow = (path: string) => ({ path, rms_db: -20, waveform: [] });
+
 const statuses = (r: JobRow, now = NOW) =>
   Object.fromEntries(jobFromRow(r, { now }).stages.map((s) => [s.id, s.status])) as Record<StageId, string>;
 
@@ -85,13 +88,13 @@ describe('where a failure stopped', () => {
 
   test('stems but no notes means transcription stopped', () => {
     expect(
-      failedStageOf({ audio_path: 'a.wav', stem_paths: { guitar: 'g.wav' }, picked_stem: 'guitar', transcription: null }),
+      failedStageOf({ audio_path: 'a.wav', stem_paths: { guitar: stemRow('g.wav') }, picked_stem: 'guitar', transcription: null }),
     ).toBe('transcribe');
   });
 
   test('notes and no lesson means the arranger stopped', () => {
     expect(
-      failedStageOf({ audio_path: 'a.wav', stem_paths: { guitar: 'g.wav' }, picked_stem: 'guitar', transcription: { notes: [] } }),
+      failedStageOf({ audio_path: 'a.wav', stem_paths: { guitar: stemRow('g.wav') }, picked_stem: 'guitar', transcription: { notes: [] } }),
     ).toBe('arrange');
   });
 

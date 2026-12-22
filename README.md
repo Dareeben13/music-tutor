@@ -24,8 +24,7 @@ Needs a Modal account and `pip install modal && modal setup` once.
 ```sh
 cd pipeline
 pip install -e ".[dev]"
-modal run musictutor/app.py::separate_stems_demo   # one-off GPU hello world
-modal serve musictutor/app.py                      # temporary API, torn down on Ctrl-C
+modal serve musictutor/app.py   # temporary API, torn down on Ctrl-C
 ```
 
 `modal serve` prints a URL ending `-music-tutor-api-dev.modal.run`. Put it in
@@ -34,7 +33,9 @@ real pipeline instead of the mock. It is a new URL each run, so it goes back in
 the file each time; `modal deploy` is the version that keeps its name.
 
 All the endpoints sit under that one URL as paths, `/health`, `/create_job`,
-`/start_job`. They are a single FastAPI app (`musictutor/api.py`) rather than
+`/start_job`. There is no endpoint for the stages after the upload: each one
+starts the next, so `/start_job` is the last thing the browser asks for until
+it picks a part. They are a single FastAPI app (`musictutor/api.py`) rather than
 one Modal function each, because a function each means a hostname each, and the
 browser needs CORS configured anyway.
 
@@ -89,13 +90,22 @@ are still open (DAR-25).
 The clip never passes through Modal. Routing it there would mean paying for the
 bytes twice and holding a request open for the length of an upload, so instead:
 
-1. `POST /create_job` writes the job row and hands back the one storage path its
-   upload may go to. The browser contributes a filename and a size, nothing else.
-2. The browser uploads straight to Supabase storage with its own session. The
-   storage policies compare the first folder of the path against `auth.uid()`,
-   so the path is not a naming convention, it is the access rule.
+1. `POST /create_job` writes the job row, picks the one storage path its upload
+   may go to, and hands back a signed URL for it. The browser contributes a
+   filename and a size, nothing else, and never sees the bucket or the path.
+2. The browser PUTs the file straight to that URL. It carries no session token:
+   storage checks an Authorization header only once it has read the whole body,
+   so a five minute upload started with a minute of token left is refused at the
+   end with every byte already sent. A signed URL lasts two hours instead. The
+   path inside it still decides access, because the storage policies compare its
+   first folder against `auth.uid()`.
 3. `POST /start_job` checks the file arrived, then starts extraction detached
    and answers immediately. Everything after that is written to the job row.
+
+One limit lives outside the repository: the global file size limit under
+Storage settings in the Supabase dashboard. It is the only one that can
+actually stop an upload, and it has to be at least `MAX_UPLOAD_BYTES`
+(`web/src/lib/upload/validateClip.ts`). A free project caps it at 50 MB.
 
 The web app reads that row directly, on a poll, and works out the stage bars
 from `status` and `updated_at` (`web/src/lib/pipeline/fromRow.ts`). The bars

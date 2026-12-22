@@ -26,8 +26,6 @@ export function createPipelineClient(auth: AuthClient, library: MockLibraryStore
     return new LivePipelineClient({
       api: createApi({ baseUrl, accessToken: () => auth.accessToken() }),
       supabase: getSupabase(),
-      supabaseUrl: import.meta.env.PUBLIC_SUPABASE_URL,
-      auth,
       library,
       probeDuration,
     });

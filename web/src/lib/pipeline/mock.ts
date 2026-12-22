@@ -17,6 +17,7 @@ import {
   type StemSpec,
   type Target,
 } from './machine';
+import { STEM_NAME, STEM_ORDER, teachable } from './stems';
 import { encodeWav, envelope, normalise, rmsDb, synthStem } from './synth';
 import { lessonFromJob } from './toLesson';
 import type { Job, PipelineClient, Source, Stem, UploadOptions, WorkStage } from './types';
@@ -38,16 +39,6 @@ export type Mix = Partial<Record<Source, number>>;
 export const BAND_MIX: Mix = { guitar: 1, bass: 1, other: 1, drums: 1, vocals: 0.004 };
 /** Four clear parts and nothing else, as on the picker board. */
 export const FOUR_PARTS_MIX: Mix = { guitar: 1, bass: 1, other: 1, drums: 1 };
-
-const STEM_NAME: Record<Source, string> = {
-  guitar: 'Guitar',
-  bass: 'Bass',
-  other: 'Keys and pads',
-  piano: 'Piano',
-  drums: 'Drums',
-  vocals: 'Vocals',
-};
-const ORDER: Source[] = ['guitar', 'bass', 'other', 'piano', 'vocals', 'drums'];
 
 export type MockPipelineOptions = {
   storage: Storage;
@@ -73,7 +64,7 @@ function hash(s: string): number {
 
 /** Makes the stems a mock clip will split into, with waveforms from their real samples. */
 export function mockStems(seed: number, mix: Mix): { stems: StemSpec[]; waveform: number[] } {
-  const sources = ORDER.filter((s) => (mix[s] ?? 0) > 0);
+  const sources = STEM_ORDER.filter((s) => (mix[s] ?? 0) > 0);
   const samples = sources.map((s) => synthStem(s, seed, mix[s]));
   const mixed = new Float32Array(samples[0]?.length ?? 0);
   for (const a of samples) for (let i = 0; i < a.length; i++) mixed[i] += a[i] / 2;
@@ -86,7 +77,7 @@ export function mockStems(seed: number, mix: Mix): { stems: StemSpec[]; waveform
       name: STEM_NAME[source],
       waveform: envs[i + 1],
       rmsDb: Math.round(rmsDb(samples[i]) * 10) / 10,
-      teachable: source !== 'drums',
+      teachable: teachable(source),
       gain: mix[source]!,
     })),
   };
